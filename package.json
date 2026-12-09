@@ -1,0 +1,12 @@
+{
+  "name": "team-challenge-arena",
+  "private": true,
+  "type": "module",
+  "description": "Team Challenge Arena: browser team games for workshops, with a live mode where players join by phone.",
+  "scripts": {
+    "test": "node test/arena.test.mjs"
+  },
+  "dependencies": {
+    "@netlify/blobs": "11.1.10"
+  }
+}

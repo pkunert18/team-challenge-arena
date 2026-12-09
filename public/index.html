@@ -1,0 +1,2519 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Team Challenge Arena</title>
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-light: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --team-a: #38bdf8;
+      --team-a-bg: rgba(56, 189, 248, 0.15);
+      --team-b: #f472b6;
+      --team-b-bg: rgba(244, 114, 182, 0.15);
+      --target: #22c55e;
+      --accent: #6366f1;
+      --accent-hover: #4f46e5;
+      --border: #334155;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand h1 { font-size: 1.2rem; font-weight: 700; letter-spacing: -0.01em; }
+
+    .badge {
+      background: var(--accent);
+      color: white;
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 999px;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .controls-top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+
+    .mode-switch {
+      display: flex;
+      background: var(--bg);
+      padding: 3px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+
+    .mode-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 6px 12px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.2s;
+      white-space: nowrap;
+    }
+
+    .mode-btn.active { background: var(--panel-light); color: var(--text); }
+
+    .scoreboard { display: flex; gap: 12px; }
+
+    .score-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 150px;
+    }
+
+    .score-card.team-a.active-turn { border-color: var(--team-a); background: var(--team-a-bg); }
+    .score-card.team-b.active-turn { border-color: var(--team-b); background: var(--team-b-bg); }
+
+    .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+    .dot.a { background: var(--team-a); }
+    .dot.b { background: var(--team-b); }
+
+    .score-info { display: flex; flex-direction: column; }
+    .score-name { font-size: 0.75rem; color: var(--muted); font-weight: 600; }
+    .score-val { font-size: 0.95rem; font-weight: 700; }
+
+    .score-members {
+      font-size: 0.7rem;
+      color: var(--muted);
+      max-width: 220px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      max-width: 1200px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 16px 24px;
+      gap: 14px;
+    }
+
+    .prompt-bar {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .question-box { flex: 1; min-width: 240px; }
+    .round-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 6px; }
+
+    .round-pill {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--accent);
+      background: rgba(99, 102, 241, 0.15);
+      padding: 2px 8px;
+      border-radius: 6px;
+      white-space: nowrap;
+    }
+
+    .turn-indicator { font-size: 0.82rem; font-weight: 600; }
+    .clue-text { font-size: 1.1rem; font-weight: 600; line-height: 1.4; }
+    .action-area { display: flex; align-items: center; gap: 10px; }
+
+    .btn {
+      background: var(--accent);
+      color: white;
+      border: none;
+      padding: 10px 18px;
+      border-radius: 8px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s, opacity 0.2s;
+      white-space: nowrap;
+    }
+
+    .btn:hover:not(:disabled) { background: var(--accent-hover); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-secondary { background: var(--panel-light); }
+    .btn-secondary:hover:not(:disabled) { background: #475569; }
+    .btn-live { background: #0d9488; }
+    .btn-live:hover:not(:disabled) { background: #0f766e; }
+
+    .map-wrapper {
+      position: relative;
+      flex: 1;
+      min-height: 460px;
+      background: #0b1322;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    svg#worldMap { width: 100%; height: 100%; display: block; cursor: crosshair; touch-action: none; }
+
+    .country { fill: #1e293b; stroke: #334155; stroke-width: 0.6px; transition: fill 0.15s; }
+    .country:hover { fill: #273549; }
+    .graticule { fill: none; stroke: rgba(148, 163, 184, 0.08); stroke-width: 0.5px; }
+
+    .map-controls { position: absolute; top: 14px; right: 14px; display: flex; flex-direction: column; gap: 6px; }
+
+    .zoom-btn {
+      width: 34px;
+      height: 34px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      font-size: 1.1rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .zoom-btn:hover { background: var(--panel-light); }
+
+    .map-hint {
+      position: absolute;
+      bottom: 14px;
+      left: 14px;
+      right: 60px;
+      width: fit-content;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 0.8rem;
+      color: var(--muted);
+      pointer-events: none;
+    }
+
+    .result-banner {
+      display: none;
+      background: var(--panel);
+      border: 1px solid var(--target);
+      border-radius: 12px;
+      padding: 14px 20px;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .result-banner.visible { display: flex; }
+    .result-details h3 { color: var(--target); font-size: 1rem; margin-bottom: 4px; }
+    .result-details p { font-size: 0.88rem; color: var(--muted); }
+    .result-scores { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 0.9rem; font-weight: 600; }
+
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.8);
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 50;
+    }
+
+    .modal-overlay.visible { display: flex; }
+
+    .modal {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      max-width: 640px;
+      width: 100%;
+      padding: 24px;
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+
+    .modal h2 { font-size: 1.4rem; margin-bottom: 6px; }
+
+    .winner-banner {
+      background: rgba(34, 197, 94, 0.15);
+      border: 1px solid var(--target);
+      color: #86efac;
+      padding: 12px 16px;
+      border-radius: 10px;
+      font-weight: 700;
+      font-size: 1.05rem;
+      margin: 14px 0;
+    }
+
+    table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.85rem; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+
+    .setup-hint { font-size: 0.88rem; color: var(--muted); margin-bottom: 12px; }
+
+    #rosterInput, .text-input {
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 16px;
+    }
+
+    #rosterInput { min-height: 130px; resize: vertical; }
+    .field-label { display: block; font-size: 0.8rem; font-weight: 600; color: var(--muted); margin: 12px 0 4px; }
+
+    .setup-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+    .setup-msg { font-size: 0.82rem; color: #fca5a5; margin-top: 8px; min-height: 1em; }
+    .setup-msg.info { color: var(--muted); }
+    .setup-divider { border: none; border-top: 1px solid var(--border); margin: 18px 0 14px; }
+
+    .team-preview { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+    .team-col { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+    .team-col.a { border-color: var(--team-a); background: var(--team-a-bg); }
+    .team-col.b { border-color: var(--team-b); background: var(--team-b-bg); }
+    .team-col h4 { font-size: 0.8rem; text-transform: uppercase; margin-bottom: 8px; }
+    .team-col.a h4 { color: var(--team-a); }
+    .team-col.b h4 { color: var(--team-b); }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+
+    .chip {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 3px 10px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .chip-x {
+      background: none;
+      border: none;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 0.95rem;
+      line-height: 1;
+      padding: 0;
+    }
+
+    .chip-x:hover { color: #fca5a5; }
+
+    .live-join { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; margin: 14px 0 6px; }
+    #qrBox { background: #fff; border-radius: 10px; padding: 6px; line-height: 0; min-width: 60px; min-height: 60px; }
+    #qrBox svg { width: 170px; height: 170px; display: block; }
+    .join-info { flex: 1; min-width: 200px; }
+    .join-info p { font-size: 0.85rem; color: var(--muted); }
+    .join-url { font-size: 0.95rem !important; color: var(--text) !important; font-weight: 600; word-break: break-all; margin: 2px 0 10px; }
+    .room-code { font-size: 2rem; font-weight: 800; letter-spacing: 0.12em; color: #5eead4; }
+    .lobby-title { font-size: 0.85rem; color: var(--muted); margin: 14px 0 8px; }
+
+    .player-pill {
+      display: none;
+      font-size: 0.85rem;
+      font-weight: 700;
+      padding: 5px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+    }
+
+    body.player-mode .controls-top { display: none; }
+    body.player-mode .player-pill { display: inline-block; }
+    body.player-mode header { padding: 10px 14px; }
+    body.player-mode .brand h1 { font-size: 1rem; }
+    body.player-mode main { padding: 10px 12px; gap: 10px; }
+    body.player-mode .prompt-bar { padding: 12px 14px; gap: 10px; }
+    body.player-mode .clue-text { font-size: 1rem; }
+    body.player-mode .action-area, body.player-mode .action-area .btn { width: 100%; }
+    body.player-mode .map-wrapper { flex: none; min-height: 0; padding-bottom: 54px; }
+    body.player-mode svg#worldMap { height: auto; }
+    body.player-mode .map-controls { flex-direction: row; top: auto; right: auto; bottom: 10px; left: 10px; }
+    body.player-mode .map-hint { display: none; }
+
+    .game-select {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 0.88rem;
+      font-weight: 600;
+    }
+
+    .value-panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .value-panel .round { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: #a5b4fc; }
+    .big { font-size: 2.6rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; }
+    .value-panel input[type=range] { width: 100%; accent-color: var(--accent); height: 34px; }
+    .ends { display: flex; justify-content: space-between; color: var(--muted); font-size: 0.82rem; font-weight: 600; gap: 12px; }
+    .num { width: 100%; max-width: 280px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; font-size: 1.2rem; font-weight: 700; }
+    .panel-note { color: var(--muted); font-size: 0.92rem; }
+    .panel-msg { color: #fca5a5; font-size: 0.82rem; min-height: 1em; }
+    .lines { display: flex; flex-direction: column; gap: 4px; font-size: 0.95rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .ca { color: var(--team-a); } .cb { color: var(--team-b); }
+
+    .track { position: relative; height: 14px; border-radius: 999px; background: var(--bg); border: 1px solid var(--border); margin: 30px 0; }
+    .mk { position: absolute; top: 50%; transform: translate(-50%, -50%); width: 4px; height: 30px; border-radius: 2px; }
+    .mk i { position: absolute; left: 50%; transform: translateX(-50%); font-style: normal; font-size: 0.72rem; font-weight: 700; white-space: nowrap; }
+    .mk.a { background: var(--team-a); } .mk.a i { bottom: 32px; color: var(--team-a); }
+    .mk.b { background: var(--team-b); } .mk.b i { top: 32px; color: var(--team-b); }
+    .mk.t { background: var(--target); width: 6px; height: 22px; }
+    .mk.sm { height: 18px; width: 3px; opacity: 0.8; }
+
+    .bets { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .betcol { border: 1px solid var(--border); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+    .betcol.a { border-color: var(--team-a); } .betcol.b { border-color: var(--team-b); }
+    .betcol h4 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    .betcol.a h4 { color: var(--team-a); } .betcol.b h4 { color: var(--team-b); }
+    .pick { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-weight: 600; font-size: 0.92rem; text-align: left; cursor: pointer; font-variant-numeric: tabular-nums; }
+    .pick[aria-pressed="true"] { border-color: #fff; background: var(--panel-light); }
+    .pick:disabled { opacity: 0.6; cursor: not-allowed; }
+    @media (max-width: 480px) { .bets { grid-template-columns: 1fr; } }
+
+    .game-name { color: var(--muted); font-size: 0.9rem; font-weight: 600; }
+    button.chip { color: var(--text); font-family: inherit; }
+    .chip.cap { border-color: #facc15; color: #fde68a; background: rgba(250, 204, 21, 0.12); }
+    .chip.pickable { cursor: pointer; }
+    .chip.pickable:hover { border-color: #facc15; }
+    .cap-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 0.8rem; font-weight: 700; color: var(--muted); }
+    .cap-row select { flex: 1; min-width: 0; background: var(--bg); color: var(--text); border: 1px solid #facc15; border-radius: 8px; padding: 7px 8px; font-size: 16px; font-weight: 600; }
+    .join-strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; background: var(--bg); border: 1px solid #0d9488; border-radius: 12px; padding: 10px 14px; margin-bottom: 16px; font-size: 0.9rem; font-weight: 600; }
+    a.btn { text-decoration: none; display: inline-block; }
+    .game-cards { display: flex; flex-direction: column; gap: 10px; margin: 12px 0 4px; }
+    .game-card { text-align: left; background: var(--bg); color: var(--text); border: 2px solid var(--border); border-radius: 12px; padding: 12px 14px; cursor: pointer; display: flex; flex-direction: column; gap: 4px; }
+    .game-card:hover { border-color: #64748b; }
+    .game-card[aria-pressed="true"] { border-color: var(--accent); background: rgba(99, 102, 241, 0.14); }
+    .game-card strong { font-size: 1.05rem; }
+    .game-card span { font-size: 0.88rem; color: var(--muted); line-height: 1.4; }
+    .game-card em { font-style: normal; font-size: 0.75rem; font-weight: 700; color: #a5b4fc; text-transform: uppercase; letter-spacing: 0.04em; }
+    .chip.pending { opacity: 0.5; }
+    .chip .chip-name.clickable { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+
+    @keyframes pulseRing {
+      0% { r: 6; opacity: 1; }
+      100% { r: 22; opacity: 0; }
+    }
+
+    .target-pulse { animation: pulseRing 1.5s infinite ease-out; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span class="badge" id="roundsBadge">10 Rounds</span>
+      <h1>Team Challenge Arena</h1>
+      <span class="game-name" id="gameTitle">Geo-Challenge Map Game</span>
+    </div>
+
+    <span class="player-pill" id="playerPill"></span>
+
+    <div class="controls-top">
+      <select class="game-select" id="gameSelect" onchange="setGame(this.value)" aria-label="Game">
+        <option value="geo">🌍 Geo-Challenge</option>
+        <option value="timeline">📅 Timeline</option>
+        <option value="estimate">🎲 Estimate &amp; Bet</option>
+      </select>
+      <button class="btn btn-secondary" onclick="openSetup()" title="Participants, teams and join code">👥 Teams</button>
+      <a class="btn btn-secondary" href="?join" title="Join a running game from this device">📱 Join</a>
+      <div class="mode-switch">
+        <button class="mode-btn active" id="btnMode2" onclick="setMode('2-team')">2 Teams Battle</button>
+        <button class="mode-btn" id="btnMode1" onclick="setMode('solo')">Solo / All Together</button>
+        <button class="mode-btn" id="btnModeLive" onclick="openLive()">📱 Live</button>
+      </div>
+
+      <div class="scoreboard">
+        <div class="score-card team-a active-turn" id="cardTeamA">
+          <span class="dot a"></span>
+          <div class="score-info">
+            <span class="score-name">TEAM A</span>
+            <span class="score-val" id="scoreTeamA">0 km</span>
+            <span class="score-members" id="membersA"></span>
+          </div>
+        </div>
+
+        <div class="score-card team-b" id="cardTeamB">
+          <span class="dot b"></span>
+          <div class="score-info">
+            <span class="score-name">TEAM B</span>
+            <span class="score-val" id="scoreTeamB">0 km</span>
+            <span class="score-members" id="membersB"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div class="prompt-bar">
+      <div class="question-box">
+        <div class="round-meta">
+          <span class="round-pill" id="roundLabel">ROUND 1 / 10</span>
+          <span class="turn-indicator" id="turnLabel" style="color: var(--team-a);"></span>
+        </div>
+        <div class="clue-text" id="clueText">Loading question...</div>
+      </div>
+
+      <div class="action-area">
+        <button class="btn" id="actionBtn" disabled onclick="handleAction()">Lock In Guess</button>
+      </div>
+    </div>
+
+    <div class="result-banner" id="resultBanner">
+      <div class="result-details">
+        <h3 id="resultTitle"></h3>
+        <p id="resultFact"></p>
+      </div>
+      <div class="result-scores" id="resultScores"></div>
+    </div>
+
+    <div class="value-panel" id="valuePanel" style="display:none;"></div>
+
+    <div class="map-wrapper" id="mapContainer">
+      <svg id="worldMap"></svg>
+      <div class="map-hint" id="mapHint">Click anywhere on the map to place your pin • Scroll or use buttons to zoom</div>
+      <div class="map-controls">
+        <button class="zoom-btn" onclick="zoomBy(1.5)" title="Zoom In">+</button>
+        <button class="zoom-btn" onclick="zoomBy(0.67)" title="Zoom Out">−</button>
+        <button class="zoom-btn" onclick="resetZoom()" title="Reset View">⟲</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- Setup: host types all aliases, draws teams, picks captains -->
+  <div class="modal-overlay visible" id="setupModal">
+    <div class="modal">
+      <div class="join-strip">
+        <span>Joining a game from your own device?</span>
+        <a class="btn btn-live" href="?join">📱 Join with room code →</a>
+      </div>
+      <label class="field-label" for="sessionInput" style="margin-top:0;">Session name — shown on every phone</label>
+      <input class="text-input" id="sessionInput" maxlength="40" placeholder="e.g. Team Workshop Augsburg" autocomplete="off" oninput="setSessionName(this.value)" />
+      <h2 style="margin-top:16px;">Who's playing?</h2>
+      <p class="setup-hint">Enter every participant's alias — one per line (or comma-separated). Teams are drawn at random.</p>
+      <textarea id="rosterInput" placeholder="Maverick&#10;Goose&#10;Iceman&#10;Viper"></textarea>
+      <div class="setup-msg" id="setupMsg"></div>
+      <div class="setup-actions">
+        <button class="btn" onclick="drawTeams()" id="drawBtn">🎲 Draw Teams</button>
+        <button class="btn btn-secondary" onclick="openGamePicker('skip')">Skip names</button>
+      </div>
+      <div class="team-preview" id="teamPreview" style="display:none;">
+        <div class="team-col a"><h4 id="previewTitleA">Team A</h4><div class="chips" id="previewA"></div>
+          <label class="cap-row" for="capSelA">★ Captain <select id="capSelA" onchange="setRosterCap('A', this.value)"></select></label></div>
+        <div class="team-col b"><h4 id="previewTitleB">Team B</h4><div class="chips" id="previewB"></div>
+          <label class="cap-row" for="capSelB">★ Captain <select id="capSelB" onchange="setRosterCap('B', this.value)"></select></label></div>
+      </div>
+      <p class="setup-hint" id="captainPickHint" style="display:none; margin-top:10px;">Choose each team's captain with the dropdown, or tap a name. The captain answers for the team.</p>
+      <div class="setup-actions" id="startActions" style="display:none;">
+        <button class="btn" onclick="openGamePicker('roster')" id="startBtn">Next: choose the game →</button>
+      </div>
+      <hr class="setup-divider" />
+      <p class="setup-hint">Or skip the list and let everyone join on their own phone with their own alias.</p>
+      <button class="btn btn-secondary" onclick="openLive()">📱 Open lobby — everyone joins by phone</button>
+    </div>
+  </div>
+
+  <!-- Game picker: shown after the teams are set -->
+  <div class="modal-overlay" id="gameModal">
+    <div class="modal">
+      <h2>Choose your game</h2>
+      <p class="setup-hint" id="gameModalTeams"></p>
+      <div class="game-cards" id="gameCards"></div>
+      <div class="setup-actions">
+        <button class="btn" id="gmStartScreen" onclick="gameModalStart('screen')">Start on this screen →</button>
+        <button class="btn btn-live" id="gmStartLive" onclick="gameModalStart('live')">📱 Go live — captains play on their phones</button>
+        <button class="btn btn-secondary" onclick="gameModalBack()">← Back</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Live lobby (host screen) -->
+  <div class="modal-overlay" id="liveModal">
+    <div class="modal">
+      <h2 id="liveHeading">Live game — join on your phone</h2>
+      <label class="field-label" for="liveSessionInput">Session name</label>
+      <input class="text-input" id="liveSessionInput" maxlength="40" autocomplete="off" oninput="setSessionName(this.value)" />
+      <div class="live-join">
+        <div id="qrBox"></div>
+        <div class="join-info">
+          <p>Scan the QR code, or open</p>
+          <p class="join-url" id="joinUrl">—</p>
+          <p>Room code</p>
+          <div class="room-code" id="roomCode">…</div>
+        </div>
+      </div>
+      <div class="setup-msg" id="liveMsg"></div>
+      <label class="field-label" for="pinModeSelect">Who answers?</label>
+      <select class="text-input" id="pinModeSelect" onchange="setPinMode(this.value)">
+        <option value="all">Everyone — team result is the average</option>
+        <option value="rotate">One captain per team — changes every round</option>
+        <option value="fixed">One captain per team — fixed (you choose)</option>
+      </select>
+      <p class="lobby-title" id="captainHint" style="display:none;"></p>
+      <div id="lobbyList">
+        <p class="lobby-title">Players joined: <strong id="playerCount">0</strong> — click × to remove someone</p>
+        <div class="chips" id="lobbyPlayers"></div>
+      </div>
+      <div class="team-preview" id="liveTeamPreview" style="display:none;">
+        <div class="team-col a"><h4 id="liveTitleA">Team A</h4><div class="chips" id="liveA"></div></div>
+        <div class="team-col b"><h4 id="liveTitleB">Team B</h4><div class="chips" id="liveB"></div></div>
+      </div>
+      <div class="setup-actions">
+        <button class="btn" onclick="drawTeamsLive()" id="liveDrawBtn">🎲 Draw Teams</button>
+        <button class="btn" onclick="liveStartClicked()" id="liveStartBtn" disabled>Start Game →</button>
+        <button class="btn" onclick="closeLiveModal()" id="liveBackBtn" style="display:none;">Back to game</button>
+        <button class="btn btn-secondary" onclick="endLiveAndReset()">End live game</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Join dialog (player phone) -->
+  <div class="modal-overlay" id="joinModal">
+    <div class="modal">
+      <h2>Join the Team Challenge Arena</h2>
+      <p class="setup-hint">Enter the room code from the host screen and your alias. If the host already listed you, use exactly that alias.</p>
+      <label class="field-label" for="codeInput">Room code</label>
+      <input class="text-input" id="codeInput" placeholder="e.g. KXMPB" autocapitalize="characters" autocomplete="off" maxlength="6" />
+      <label class="field-label" for="aliasInput">Your alias</label>
+      <input class="text-input" id="aliasInput" placeholder="e.g. Maverick" autocomplete="off" maxlength="20" />
+      <div class="setup-msg" id="joinMsg"></div>
+      <div class="setup-actions">
+        <button class="btn" id="joinBtn" onclick="joinGame()">Join →</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="finalModal">
+    <div class="modal">
+      <h2 id="finalTitle">Final Results</h2>
+      <div class="winner-banner" id="winnerBanner"></div>
+      <p style="font-size: 0.88rem; color: var(--muted);" id="finalNote"></p>
+      <p style="font-size: 0.88rem; margin-top: 6px;" id="winnerMembers"></p>
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Answer</th>
+            <th>Team A</th>
+            <th class="col-b">Team B</th>
+          </tr>
+        </thead>
+        <tbody id="summaryTableBody"></tbody>
+      </table>
+      <div style="display: flex; justify-content: flex-end; gap: 10px;">
+        <button class="btn" onclick="restartGame()">Play Again</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =====================================================================
+    //  QUESTIONS
+    // =====================================================================
+    const GEO_Q = [
+      { clue: "This northernmost capital city in the world sits at 64°N and runs almost entirely on geothermal energy.", targetName: "Reykjavik", country: "Iceland", lat: 64.1466, lon: -21.9426, funFact: "Reykjavik means 'Smoky Bay' in Icelandic, named after the steam rising from local hot springs." },
+      { clue: "Home to the world's busiest pedestrian crossing in Shibuya, this megacity hosted the 1964 and 2020 Summer Olympics.", targetName: "Tokyo", country: "Japan", lat: 35.6762, lon: 139.6503, funFact: "Greater Tokyo is the most populous metropolitan area on Earth with over 37 million residents." },
+      { clue: "Known as the 'Paris of South America', this port city on the Río de la Plata is the birthplace of Tango.", targetName: "Buenos Aires", country: "Argentina", lat: -34.6037, lon: -58.3816, funFact: "Avenida 9 de Julio in Buenos Aires is one of the widest avenues in the world, spanning up to 16 lanes." },
+      { clue: "Nicknamed the 'Green City in the Sun', this East African capital is the only capital city with a national park inside its borders.", targetName: "Nairobi", country: "Kenya", lat: -1.2921, lon: 36.8219, funFact: "Lions, giraffes, and rhinos roam Nairobi National Park just 7 km from the city's skyscrapers." },
+      { clue: "Often called the most isolated major city in the world, it is closer to Jakarta, Indonesia than it is to Sydney.", targetName: "Perth", country: "Australia", lat: -31.9505, lon: 115.8605, funFact: "Perth is the sunniest state capital in Australia, averaging over 8 hours of sunshine per day." },
+      { clue: "Straddling the Bosphorus Strait, this historic metropolis is the only major city located on two continents: Europe and Asia.", targetName: "Istanbul", country: "Turkey", lat: 41.0082, lon: 28.9784, funFact: "Previously known as Byzantium and Constantinople, it served as the capital of three empires." },
+      { clue: "Surrounded by the Coast Mountains and Pacific Ocean, this Canadian seaport is nicknamed 'Hollywood North'.", targetName: "Vancouver", country: "Canada", lat: 49.2827, lon: -123.1207, funFact: "Stanley Park in Vancouver is roughly 10% larger than New York City's Central Park." },
+      { clue: "Sitting at 3,400 meters in the Peruvian Andes, this city was once the historic capital of the Inca Empire.", targetName: "Cusco", country: "Peru", lat: -13.5319, lon: -71.9675, funFact: "Cusco serves as the main gateway for travelers heading to Machu Picchu." },
+      { clue: "Sitting along the Han River just 50 km south of the DMZ, this high-tech capital boasts some of the world's fastest internet speeds.", targetName: "Seoul", country: "South Korea", lat: 37.5665, lon: 126.9780, funFact: "Seoul has been a major settlement for over 2,000 years and is surrounded by eight mountains." },
+      { clue: "Anchored beneath flat-topped Table Mountain, this coastal legislative capital sits near the southwestern tip of Africa.", targetName: "Cape Town", country: "South Africa", lat: -33.9249, lon: 18.4241, funFact: "Cape Town's Table Mountain is one of the oldest mountains in the world—six times older than the Himalayas." }
+    ];
+
+    const TL_MIN = 1900, TL_MAX = 2025;
+    const TL_Q = [
+      { clue: "In which year did the Wright brothers make the first powered flight?", year: 1903, funFact: "17 December 1903 at Kitty Hawk. The first flight lasted 12 seconds." },
+      { clue: "In which year did Charles Lindbergh fly solo and non-stop across the Atlantic?", year: 1927, funFact: "New York to Paris in about 33.5 hours, in the Spirit of St. Louis." },
+      { clue: "In which year did Sputnik 1, the first artificial satellite, reach orbit?", year: 1957, funFact: "Launched on 4 October 1957." },
+      { clue: "In which year did humans first land on the Moon?", year: 1969, funFact: "Apollo 11 landed on 20 July 1969." },
+      { clue: "In which year did the Airbus A300, the first Airbus aircraft, make its first flight?", year: 1972, funFact: "28 October 1972, from Toulouse." },
+      { clue: "In which year did the Berlin Wall fall?", year: 1989, funFact: "9 November 1989." },
+      { clue: "In which year did the Airbus A380 make its first flight?", year: 2005, funFact: "27 April 2005, from Toulouse." },
+      { clue: "In which year did the first iPhone go on sale?", year: 2007, funFact: "It went on sale in the United States on 29 June 2007." }
+    ];
+
+    const EB_Q = [
+      { clue: "How many member states does the United Nations have?", answer: 193, unit: "", funFact: "South Sudan became the 193rd member in 2011." },
+      { clue: "How high is Mount Everest, in metres?", answer: 8849, unit: " m", funFact: "The official height is 8,848.86 m." },
+      { clue: "What is the wingspan of an Airbus A380, in metres?", answer: 79.75, unit: " m", funFact: "That is wider than the aircraft is long (72.7 m)." },
+      { clue: "How many bones does an adult human body have?", answer: 206, unit: "", funFact: "Babies are born with more — many fuse while growing." },
+      { clue: "What is the maximum certified passenger capacity of an Airbus A380?", answer: 853, unit: "", funFact: "That is the all-economy limit; typical layouts seat around 500." },
+      { clue: "How far is the Moon from Earth on average, in kilometres?", answer: 384400, unit: " km", funFact: "Light needs about 1.3 seconds for that distance." }
+    ];
+
+    const GAMES = {
+      geo:      { title: "Geo-Challenge Map Game", q: GEO_Q, lowWins: true,  unit: "km",  penalty: 10000, icon: "🌍", name: "Geo-Challenge",
+                  how: "A clue describes a city. Drop a pin on the world map where you think it is. Every kilometre off counts against your team — the lowest total wins." },
+      timeline: { title: "Timeline Challenge",     q: TL_Q,  lowWins: true,  unit: "yrs", penalty: 50, icon: "📅", name: "Timeline",
+                  how: "When did it happen? Pick the year on a slider. Every year off counts against your team — the lowest total wins." },
+      estimate: { title: "Estimate & Bet",         q: EB_Q,  lowWins: false, unit: "pts", penalty: 0, icon: "🎲", name: "Estimate & Bet",
+                  how: "Estimate a number in secret. Then both estimates are shown and each team bets on the one it believes is closer. 2 points for the closer estimate, 1 for a correct bet — most points win." }
+    };
+
+    // =====================================================================
+    //  STATE & HELPERS
+    // =====================================================================
+    const params = new URLSearchParams(location.search);
+    const IS_PLAYER = params.has("join");   // phone view: <site>/?join=CODE
+    const COLOR_A = "#38bdf8", COLOR_B = "#f472b6", COLOR_TARGET = "#22c55e";
+    const $ = id => document.getElementById(id);
+    const esc = v => String(v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const fmtN = n => Number(n).toLocaleString(undefined, { maximumFractionDigits: 2 });
+
+    let state = {
+      mode: "2-team",   // '2-team' | 'solo' | 'live'
+      game: "geo",      // 'geo' | 'timeline' | 'estimate'
+      roundIndex: 0,
+      activeTeam: "A",
+      phase: "guess",   // 'guess' | 'bet' | 'reveal'
+      pending: null,    // [lon, lat] (geo)
+      guess: { A: null, B: null },   // { val, d }
+      bet: { A: null, B: null },     // 'A' | 'B' (estimate)
+      scores: { A: 0, B: 0 },
+      history: []
+    };
+    let lastReveal = null;
+
+    const G = () => GAMES[state.game];
+    const curQ = () => G().q[state.roundIndex];
+    const rounds = () => G().q.length;
+    const isTeamMode = () => state.mode !== "solo";
+    const isLive = () => state.mode === "live";
+    const fmtScore = n => `${fmtN(n)} ${G().unit}`;
+
+    function haversineKm(lat1, lon1, lat2, lon2) {
+      const toRad = deg => (deg * Math.PI) / 180;
+      const R = 6371;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+    }
+
+    // Distance of an answer from the truth (km, years, or absolute difference)
+    function distOf(val, q) {
+      if (state.game === "geo") return haversineKm(val.lat, val.lon, q.lat, q.lon);
+      if (state.game === "timeline") return Math.abs(val.v - q.year);
+      return Math.abs(val.v - q.answer);
+    }
+
+    function answerTitle(q) {
+      if (state.game === "geo") return `Answer: ${q.targetName}, ${q.country}`;
+      if (state.game === "timeline") return `Answer: ${q.year}`;
+      return `Answer: ${fmtN(q.answer)}${q.unit}`;
+    }
+
+    // Points for one round. Geo / timeline: distance is added (lowest total wins).
+    // Estimate & Bet: 2 points for the closer estimate, 1 for a correct bet.
+    function scoreRound(d, bets) {
+      const out = { A: { add: 0 }, B: { add: 0 } };
+      if (state.game !== "estimate") {
+        ["A", "B"].forEach(t => { out[t].add = d[t] == null ? G().penalty : d[t]; });
+        return out;
+      }
+      const a = d.A == null ? Infinity : d.A, b = d.B == null ? Infinity : d.B, min = Math.min(a, b);
+      if (min === Infinity) return out;
+      ["A", "B"].forEach(t => {
+        const own = t === "A" ? a : b;
+        out[t].closer = own === min;
+        if (out[t].closer) out[t].add += 2;
+        const on = bets[t];
+        if (on) {
+          out[t].betOk = (on === "A" ? a : b) === min;
+          if (out[t].betOk) out[t].add += 1;
+        }
+      });
+      return out;
+    }
+
+    function buildReveal(teams, bets, pins, caps) {
+      const q = curQ();
+      const sc = scoreRound({ A: teams.A.d, B: teams.B.d }, bets || {});
+      const r = {
+        game: state.game, round: state.roundIndex,
+        title: answerTitle(q), fact: q.funFact || "", unit: q.unit || "",
+        pins: pins || [], caps: caps || null, bets: bets || {}, teams: {}, closest: null
+      };
+      if (state.game === "geo") { r.lat = q.lat; r.lon = q.lon; r.name = q.targetName; }
+      else if (state.game === "timeline") r.year = q.year;
+      else r.answer = q.answer;
+      ["A", "B"].forEach(t => { r.teams[t] = Object.assign({}, teams[t], sc[t]); });
+      if (r.pins.length > 2 && !caps) {
+        r.pins.forEach(p => { if (!r.closest || p.d < r.closest.d) r.closest = { name: p.name, d: p.d }; });
+      }
+      return r;
+    }
+
+    function distText(game, d) {
+      if (game === "geo") return `${fmtN(d)} km`;
+      if (game === "timeline") return `${fmtN(d)} year${d === 1 ? "" : "s"} off`;
+      return "";
+    }
+
+    function teamLine(r, t) {
+      const T = r.teams[t];
+      const cap = r.caps && r.caps[t] ? ` (${r.caps[t]})` : "";
+      if (r.game === "estimate") {
+        return `Team ${t}${cap}: ${T.val == null ? "no estimate" : fmtN(T.val) + r.unit} → +${T.add} pts`;
+      }
+      if (T.d == null) return `Team ${t}: no answer — +${fmtN(T.add)} ${r.game === "geo" ? "km" : "yrs"} penalty`;
+      const avg = T.n > 1 ? ` avg of ${T.n}` : "";
+      if (r.game === "geo") return `Team ${t}${cap}${avg}: +${fmtN(T.add)} km`;
+      return `Team ${t}${cap}${avg}: ${T.val != null ? T.val + ", " : ""}${distText("timeline", T.add)}`;
+    }
+
+    function estDetail(r, t) {
+      const T = r.teams[t];
+      const cap = r.caps && r.caps[t] ? ` (${esc(r.caps[t])})` : "";
+      const parts = [T.val == null ? "no estimate" : `estimated ${fmtN(T.val)}${esc(r.unit)}${T.closer ? " — closer, +2" : ""}`];
+      const on = r.bets[t];
+      parts.push(on ? `bet on ${on === t ? "its own" : "Team " + on + "'s"} estimate — ${T.betOk ? "correct, +1" : "wrong"}` : "no bet");
+      return `Team ${t}${cap}: ${parts.join("; ")}`;
+    }
+
+    function scoreSpan(text, color) {
+      const s = document.createElement("span");
+      s.textContent = text;
+      if (color) s.style.color = color;
+      return s;
+    }
+
+    function showBanner(r, firstLine) {
+      $("resultTitle").textContent = r.title;
+      $("resultFact").textContent = r.fact;
+      const box = $("resultScores");
+      box.textContent = "";
+      if (firstLine) box.appendChild(scoreSpan(firstLine, "#f8fafc"));
+      box.appendChild(scoreSpan(teamLine(r, "A"), "var(--team-a)"));
+      if (!r.solo) box.appendChild(scoreSpan(teamLine(r, "B"), "var(--team-b)"));
+      if (r.closest && r.game !== "estimate") box.appendChild(scoreSpan(`🎯 Closest: ${r.closest.name} (${distText(r.game, r.closest.d)})`, "#86efac"));
+      $("resultBanner").classList.add("visible");
+    }
+
+    // =====================================================================
+    //  VALUE PANEL (slider / number / bets / reveal for the non-map games)
+    // =====================================================================
+    let panelKey = null;
+    const note = t => `<p class="panel-note">${t}</p>`;
+    const tlInputHtml = () => `<output class="big" id="valOut" for="valRange">1960</output>
+      <input type="range" id="valRange" min="${TL_MIN}" max="${TL_MAX}" value="1960" aria-label="Year">
+      <div class="ends"><span>${TL_MIN}</span><span>${TL_MAX}</span></div>`;
+    const ebInputHtml = () => `<input class="num" id="valNum" type="number" inputmode="decimal" step="any" placeholder="Your estimate" aria-label="Estimate">
+      <p class="panel-msg" id="valMsg"></p>`;
+
+    function estLinesHtml(est, unit) {
+      return `<div class="lines">${["A", "B"].map(t => `<span class="c${t.toLowerCase()}">Team ${t}: ${est[t] == null ? "no estimate" : fmtN(est[t]) + esc(unit || "")}</span>`).join("")}</div>`;
+    }
+
+    function betHtml(teams, est, bets, unit, locked) {
+      return `<div class="bets">` + teams.map(t => `<div class="betcol ${t.toLowerCase()}"><h4>Team ${t} bets on</h4>` +
+        ["A", "B"].map(o => `<button class="pick" data-bet-team="${t}" data-bet-on="${o}" aria-pressed="${bets[t] === o}" ${est[o] == null || locked ? "disabled" : ""}>${o === t ? "Our own" : "Team " + o + "'s"}: ${est[o] == null ? "—" : fmtN(est[o]) + esc(unit || "")}</button>`).join("") +
+        `</div>`).join("") + `</div>`;
+    }
+
+    function revealHtml(r) {
+      if (!r) return "";
+      if (r.game === "timeline") {
+        const pos = y => (Math.max(0, Math.min(1, (y - TL_MIN) / (TL_MAX - TL_MIN))) * 100).toFixed(1);
+        const few = r.pins.length <= 2;
+        const marks = r.pins.map(p => `<span class="mk ${p.team === "B" ? "b" : "a"}${few ? "" : " sm"}" style="left:${pos(p.val.v)}%">${few ? `<i>${esc(p.name)} ${p.val.v}</i>` : ""}</span>`).join("");
+        return `<div class="track">${marks}<span class="mk t" style="left:${pos(r.year)}%"></span></div>
+          <div class="lines"><span class="ca">${esc(teamLine(r, "A"))}</span>${r.solo ? "" : `<span class="cb">${esc(teamLine(r, "B"))}</span>`}</div>`;
+      }
+      if (r.game === "estimate") {
+        return `<div class="lines"><span class="ca">${estDetail(r, "A")}</span><span class="cb">${estDetail(r, "B")}</span></div>`;
+      }
+      return "";
+    }
+
+    function hostView() {
+      const k = [state.game, state.roundIndex, state.phase, state.activeTeam, state.mode].join("|");
+      if (state.phase === "reveal") return { key: k + "|rev", html: revealHtml(lastReveal) };
+      if (isLive()) {
+        if (state.phase === "bet") {
+          const est = (live && live.est) || {};
+          return { key: k + "|" + JSON.stringify(est), html: `<p class="round">Team estimates</p>${estLinesHtml(est, curQ().unit)}${note("The teams are betting on their phones: which estimate is closer?")}` };
+        }
+        return { key: k + "|live", html: note(state.game === "timeline" ? "The years come in from the phones." : "The estimates come in from the phones.") };
+      }
+      if (state.phase === "bet") {
+        const est = { A: state.guess.A.val.v, B: state.guess.B.val.v };
+        return { key: k + "|" + state.bet.A + state.bet.B, html: `<p class="round">Both estimates are in</p>${betHtml(["A", "B"], est, state.bet, curQ().unit, false)}` };
+      }
+      return { key: k, html: state.game === "timeline" ? tlInputHtml() : ebInputHtml() };
+    }
+
+    function renderInput() {
+      const geo = state.game === "geo";
+      $("mapContainer").style.display = geo ? "" : "none";
+      const panel = $("valuePanel");
+      if (geo) { panel.style.display = "none"; panelKey = null; return; }
+      const v = IS_PLAYER ? playerView() : hostView();
+      panel.style.display = v.html ? "" : "none";
+      if (v.key === panelKey) return;
+      panelKey = v.key;
+      panel.innerHTML = v.html;
+    }
+
+    // Reads the answer the current player / team has entered. Returns null if none.
+    function readInput() {
+      if (state.game === "geo") {
+        return state.pending ? { lon: state.pending[0], lat: state.pending[1] } : null;
+      }
+      if (state.game === "timeline") {
+        const el = $("valRange");
+        return el ? { v: Number(el.value) } : null;
+      }
+      const el = $("valNum");
+      if (!el) return null;
+      const raw = el.value.trim(), v = Number(raw);
+      if (raw === "" || !isFinite(v)) {
+        if ($("valMsg")) $("valMsg").textContent = "Type a number first.";
+        return null;
+      }
+      return { v };
+    }
+
+    $("valuePanel").addEventListener("input", e => {
+      if (e.target.id === "valRange" && $("valOut")) $("valOut").textContent = e.target.value;
+    });
+    $("valuePanel").addEventListener("click", e => {
+      const b = e.target.closest("[data-bet-on]");
+      if (!b || b.disabled) return;
+      if (IS_PLAYER) { playerBet(b.dataset.betOn); return; }
+      if (!isLive() && state.phase === "bet") {
+        state.bet[b.dataset.betTeam] = b.dataset.betOn;
+        renderAll();
+      }
+    });
+    $("valuePanel").addEventListener("keydown", e => {
+      if (e.key === "Enter" && e.target.id === "valNum") handleAction();
+    });
+
+    // =====================================================================
+    //  PARTICIPANTS, TEAM DRAW & CAPTAINS (host list)
+    // =====================================================================
+    let roster = { A: [], B: [] };
+    let rosterCap = { A: null, B: null };   // chosen captain per team (one-screen and "go live with captains")
+    const ROSTER_KEY = "geoChallengeRoster";
+
+    function parseNames() {
+      const raw = $("rosterInput").value;
+      const seen = new Set();
+      return raw.split(/[\n,;]+/).map(s => s.trim().slice(0, 20)).filter(n => {
+        const key = n.toLowerCase();
+        if (!n || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+    }
+
+    function shuffle(arr) {
+      const a = arr.slice();
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    function setRosterCap(t, name) {
+      if (!roster[t].includes(name)) return;
+      rosterCap[t] = name;
+      renderRosterPreview();
+      updateUI();
+    }
+
+    function renderRosterPreview() {
+      ["A", "B"].forEach(t => {
+        const el = $("preview" + t);
+        el.textContent = "";
+        const sel = $("capSel" + t);
+        sel.textContent = "";
+        roster[t].forEach(n => {
+          const isCap = rosterCap[t] === n;
+          const c = document.createElement("button");
+          c.type = "button";
+          c.className = "chip pickable" + (isCap ? " cap" : "");
+          c.textContent = (isCap ? "★ " : "") + n;
+          c.title = `Make ${n} captain of Team ${t}`;
+          c.onclick = () => setRosterCap(t, n);
+          el.appendChild(c);
+          const o = document.createElement("option");
+          o.value = n;
+          o.textContent = n;
+          o.selected = isCap;
+          sel.appendChild(o);
+        });
+        $("previewTitle" + t).textContent = `Team ${t} (${roster[t].length})`;
+      });
+    }
+
+    function drawTeams() {
+      const names = parseNames();
+      const msg = $("setupMsg");
+      if (names.length < 2) {
+        msg.textContent = "Please enter at least 2 participants.";
+        return;
+      }
+      msg.textContent = "";
+      const s = shuffle(names);
+      // With an odd headcount, the extra player lands on a random team
+      const half = Math.random() < 0.5 ? Math.ceil(s.length / 2) : Math.floor(s.length / 2);
+      roster = { A: s.slice(0, half), B: s.slice(half) };
+      rosterCap = { A: roster.A[0], B: roster.B[0] };
+      renderRosterPreview();
+      $("teamPreview").style.display = "grid";
+      $("captainPickHint").style.display = "";
+      $("startActions").style.display = "";
+      $("drawBtn").textContent = "🎲 Reshuffle";
+      try { localStorage.setItem(ROSTER_KEY, names.join("\n")); } catch (e) {}
+    }
+
+    function startWithTeams() {
+      if (live) endLive();
+      $("setupModal").classList.remove("visible");
+      if (state.mode !== "2-team") { state.mode = "2-team"; syncModeButtons(); }
+      restartGame();
+    }
+
+    function openSetup() {
+      if (live) { openLiveModal(); return; }
+      $("setupModal").classList.add("visible");
+    }
+
+    function closeSetup() {
+      $("setupModal").classList.remove("visible");
+      updateUI();
+    }
+
+    // Who answers for a team on the shared screen: the chosen captain, otherwise it rotates
+    function pinDropper(team) {
+      const m = roster[team];
+      if (!m.length) return null;
+      if (rosterCap[team] && m.includes(rosterCap[team])) return rosterCap[team];
+      return m[state.roundIndex % m.length];
+    }
+
+    try {
+      const saved = localStorage.getItem(ROSTER_KEY);
+      if (saved) $("rosterInput").value = saved;
+    } catch (e) {}
+
+    // =====================================================================
+    //  MAP
+    // =====================================================================
+    const svg = d3.select("#worldMap");
+    const width = 1100;
+    const height = 560;
+    svg.attr("viewBox", `0 0 ${width} ${height}`);
+
+    const projection = d3.geoNaturalEarth1().scale(195).translate([width / 2, height / 2 + 20]);
+    const path = d3.geoPath().projection(projection);
+    const g = svg.append("g");
+    const mapLayer = g.append("g");
+    const overlayLayer = g.append("g");
+
+    mapLayer.append("path").datum(d3.geoGraticule10()).attr("class", "graticule").attr("d", path);
+
+    const zoom = d3.zoom()
+      .scaleExtent([1, 12])
+      .on("zoom", (event) => {
+        g.attr("transform", event.transform);
+        overlayLayer.selectAll(".pin-group").attr("transform", function() {
+          const coords = d3.select(this).attr("data-xy").split(",");
+          return `translate(${coords[0]}, ${coords[1]}) scale(${1 / event.transform.k})`;
+        });
+      });
+
+    svg.call(zoom);
+
+    function zoomBy(factor) { svg.transition().duration(300).call(zoom.scaleBy, factor); }
+    function resetZoom() { svg.transition().duration(400).call(zoom.transform, d3.zoomIdentity); }
+
+    fetch("https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json")
+      .then(res => res.json())
+      .then(world => {
+        const countries = topojson.feature(world, world.objects.countries).features;
+        mapLayer.selectAll("path.country").data(countries).enter().append("path").attr("class", "country").attr("d", path);
+      });
+
+    // Click / tap map to drop pin
+    svg.on("click", function(event) {
+      if (state.game !== "geo" || state.phase !== "guess") return;
+      if (isLive()) return;                          // host screen: answers come from the phones
+      if (IS_PLAYER && !player.canGuess) return;
+      const transform = d3.zoomTransform(this);
+      const [mx, my] = d3.pointer(event, this);
+      const lonLat = projection.invert([(mx - transform.x) / transform.k, (my - transform.y) / transform.k]);
+      if (!lonLat || isNaN(lonLat[0]) || isNaN(lonLat[1])) return;
+      if (Math.abs(lonLat[1]) > 90 || Math.abs(lonLat[0]) > 180) return;
+      state.pending = lonLat;
+      renderPins();
+      updateUI();
+    });
+
+    function drawMarker(xy, color, label, isTarget = false, small = false) {
+      const k = d3.zoomTransform(svg.node()).k;
+      const grp = overlayLayer.append("g")
+        .attr("class", "pin-group")
+        .attr("data-xy", `${xy[0]},${xy[1]}`)
+        .attr("transform", `translate(${xy[0]}, ${xy[1]}) scale(${1 / k})`);
+      if (isTarget) {
+        grp.append("circle").attr("class", "target-pulse").attr("r", 6).attr("fill", "none").attr("stroke", color).attr("stroke-width", 2.5);
+      }
+      grp.append("circle").attr("r", small ? 4 : 6).attr("fill", color).attr("stroke", "#0f172a").attr("stroke-width", small ? 1.5 : 2);
+      grp.append("text")
+        .attr("y", small ? -8 : -11)
+        .attr("text-anchor", "middle")
+        .attr("fill", "#f8fafc")
+        .attr("font-size", small ? "10px" : "12px")
+        .attr("font-weight", "700")
+        .style("text-shadow", "0 1px 4px rgba(0,0,0,0.9)")
+        .text(label);
+    }
+
+    function drawLine(fromXY, toXY, color, thin = false) {
+      overlayLayer.append("line")
+        .attr("x1", fromXY[0]).attr("y1", fromXY[1]).attr("x2", toXY[0]).attr("y2", toXY[1])
+        .attr("stroke", color)
+        .attr("stroke-width", thin ? 1.2 : 2)
+        .attr("stroke-opacity", thin ? 0.55 : 1)
+        .attr("vector-effect", "non-scaling-stroke")
+        .attr("stroke-dasharray", "5,4");
+    }
+
+    function renderPins() {
+      overlayLayer.selectAll("*").remove();
+      if (state.game !== "geo") return;
+
+      // Pin being placed
+      if (state.phase === "guess" && state.pending && !isLive()) {
+        let color = state.activeTeam === "A" ? COLOR_A : COLOR_B;
+        let label = state.mode === "solo" ? "Your Guess" : `Team ${state.activeTeam}`;
+        if (IS_PLAYER) {
+          const meP = playerMe();
+          color = meP && meP.team === "B" ? COLOR_B : COLOR_A;
+          label = "Your pin";
+        }
+        drawMarker(projection(state.pending), color, label);
+      }
+
+      // Revealed: answers, lines and target
+      const r = lastReveal;
+      if (state.phase === "reveal" && r && r.game === "geo") {
+        const tXY = projection([r.lon, r.lat]);
+        let pins = r.pins;
+        if (IS_PLAYER) {
+          const mine = playerPin(r);
+          pins = mine ? [Object.assign({}, mine.pin, { name: mine.who })] : [];
+        }
+        const small = pins.length > 2;
+        pins.forEach(p => {
+          const color = p.team === "B" ? COLOR_B : COLOR_A;
+          const xy = projection([p.val.lon, p.val.lat]);
+          drawLine(xy, tXY, color, small);
+          drawMarker(xy, color, small ? p.name : `${p.name} (${fmtN(p.d)} km)`, false, small);
+        });
+        drawMarker(tXY, COLOR_TARGET, r.name, true);
+      }
+    }
+
+    // =====================================================================
+    //  GAME FLOW (shared screen) — live mode hooks in below
+    // =====================================================================
+    function syncModeButtons() {
+      $("btnMode2").classList.toggle("active", state.mode === "2-team");
+      $("btnMode1").classList.toggle("active", state.mode === "solo");
+      $("btnModeLive").classList.toggle("active", state.mode === "live");
+      $("cardTeamB").style.display = isTeamMode() ? "flex" : "none";
+    }
+
+    function syncHeader() {
+      $("gameTitle").textContent = (live && live.sessionName ? live.sessionName + " · " : "") + G().title;
+      $("roundsBadge").textContent = `${rounds()} Rounds`;
+      $("gameSelect").value = state.game;
+      $("btnMode1").disabled = state.game === "estimate";
+      $("btnMode1").style.opacity = state.game === "estimate" ? 0.4 : "";
+      document.title = "Team Challenge Arena — " + G().title;
+    }
+
+    function setMode(newMode) {
+      if (state.mode === newMode) return;
+      if (newMode === "solo" && state.game === "estimate") return;
+      if (live) { endLive(); roster = { A: [], B: [] }; rosterCap = { A: null, B: null }; }
+      state.mode = newMode;
+      syncModeButtons();
+      restartGame();
+    }
+
+    function applyGame(type) {
+      if (!GAMES[type]) return;
+      state.game = type;
+      if (type === "estimate" && state.mode === "solo") state.mode = "2-team";
+      syncModeButtons();
+      syncHeader();
+    }
+
+    function setGame(type) {
+      if (IS_PLAYER || !GAMES[type]) return;
+      applyGame(type);
+      restartGame();
+    }
+
+    // ---- Game picker: after the teams are set, choose which game to play ----
+    let gmCtx = "roster";      // 'roster' (host list) | 'skip' (no names) | 'live' (phone lobby)
+    let pickedGame = "geo";
+
+    function renderGameCards() {
+      const box = $("gameCards");
+      box.textContent = "";
+      Object.keys(GAMES).forEach(key => {
+        const gm = GAMES[key];
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "game-card";
+        b.setAttribute("aria-pressed", String(pickedGame === key));
+        const h = document.createElement("strong");
+        h.textContent = `${gm.icon} ${gm.name}`;
+        const d = document.createElement("span");
+        d.textContent = gm.how;
+        const m = document.createElement("em");
+        m.textContent = `${gm.q.length} rounds`;
+        b.appendChild(h); b.appendChild(d); b.appendChild(m);
+        b.onclick = () => { pickedGame = key; renderGameCards(); };
+        box.appendChild(b);
+      });
+      const info = $("gameModalTeams");
+      if (gmCtx === "roster") {
+        info.textContent = `Team A (${roster.A.length}, captain ${rosterCap.A}) vs Team B (${roster.B.length}, captain ${rosterCap.B}). Pick a game — you can switch games later without redrawing the teams.`;
+      } else if (gmCtx === "live") {
+        info.textContent = "The teams are set. Pick a game — you can switch games later without redrawing the teams.";
+      } else {
+        info.textContent = "Playing without names on this screen. Pick a game.";
+      }
+      $("gmStartScreen").style.display = gmCtx === "live" ? "none" : "";
+      $("gmStartLive").style.display = gmCtx === "skip" ? "none" : "";
+      $("gmStartLive").textContent = gmCtx === "live" ? "Start game →" : "📱 Go live — captains play on their phones";
+    }
+
+    function openGamePicker(ctx) {
+      if (ctx === "roster" && !(roster.A.length && roster.B.length)) { $("setupMsg").textContent = "Draw teams first."; return; }
+      gmCtx = ctx;
+      pickedGame = state.game;
+      $("setupModal").classList.remove("visible");
+      $("liveModal").classList.remove("visible");
+      renderGameCards();
+      $("gameModal").classList.add("visible");
+    }
+
+    function gameModalStart(how) {
+      $("gameModal").classList.remove("visible");
+      applyGame(pickedGame);
+      if (gmCtx === "live") { startLive(); return; }
+      if (how === "live") { renderAll(); goLiveWithCaptains(); return; }
+      startWithTeams();
+    }
+
+    function gameModalBack() {
+      $("gameModal").classList.remove("visible");
+      if (gmCtx === "live") openLiveModal(); else $("setupModal").classList.add("visible");
+    }
+
+    function liveStartClicked() {
+      if (!live) return;
+      if (!(teamCount("A") && teamCount("B"))) { setLiveMsg("Draw teams first — each team needs at least one player."); return; }
+      if (live.seeded) startLive(); else openGamePicker("live");   // host-listed teams already picked their game
+    }
+
+    function renderAll() {
+      renderInput();
+      renderPins();
+      updateUI();
+    }
+
+    const VERB = { geo: "drops the pin", timeline: "picks the year", estimate: "types the estimate" };
+
+    function updateUI() {
+      if (IS_PLAYER) { playerRender(); return; }
+
+      const q = curQ();
+      $("roundLabel").textContent = `ROUND ${state.roundIndex + 1} / ${rounds()}`;
+      $("clueText").textContent = q.clue;
+      $("scoreTeamA").textContent = fmtScore(state.scores.A);
+      $("scoreTeamB").textContent = fmtScore(state.scores.B);
+
+      const cardA = $("cardTeamA"), cardB = $("cardTeamB"), turnLabel = $("turnLabel"), actionBtn = $("actionBtn");
+      cardA.classList.remove("active-turn");
+      cardB.classList.remove("active-turn");
+
+      ["A", "B"].forEach(t => {
+        const el = $("members" + t);
+        const list = isTeamMode() ? roster[t].join(", ") : "";
+        el.textContent = list;
+        el.title = list;
+        el.style.display = list ? "block" : "none";
+      });
+
+      const geo = state.game === "geo";
+      actionBtn.disabled = false;
+
+      if (state.phase === "reveal") {
+        turnLabel.textContent = "Round Complete — compare the results below";
+        turnLabel.style.color = "var(--target)";
+        actionBtn.textContent = state.roundIndex < rounds() - 1 ? "Next Round →" : "See Final Results";
+        return;
+      }
+
+      if (isLive()) {
+        const pr = liveProgress();
+        turnLabel.style.color = "#5eead4";
+        if (state.phase === "bet") {
+          turnLabel.textContent = `Bets: ${pr.done} / ${pr.total} placed — which estimate is closer?`;
+          actionBtn.textContent = "Reveal Answer";
+          return;
+        }
+        if (captainMode()) {
+          turnLabel.textContent = pr.total && pr.done >= pr.total
+            ? "Both captains are in!"
+            : `Captains: ${captainName("A") || "—"} (Team A) & ${captainName("B") || "—"} (Team B) — ${pr.done} / ${pr.total} locked in`;
+        } else {
+          turnLabel.textContent = pr.total && pr.done >= pr.total
+            ? `All ${pr.total} answers are in!`
+            : `Everyone: answer on your phone — ${pr.done} / ${pr.total} locked in`;
+        }
+        actionBtn.textContent = state.game === "estimate" ? "Show Estimates" : "Reveal Answer";
+        actionBtn.disabled = pr.done === 0;
+        return;
+      }
+
+      if (state.phase === "bet") {
+        turnLabel.textContent = "Each team bets on the estimate it believes is closer";
+        turnLabel.style.color = "var(--muted)";
+        actionBtn.textContent = "Reveal Answer";
+        actionBtn.disabled = !(state.bet.A && state.bet.B);
+        return;
+      }
+
+      if (state.mode === "solo") {
+        cardA.classList.add("active-turn");
+        turnLabel.textContent = geo ? "Click anywhere on the map to place your pin" : "Pick the year, then lock in";
+        turnLabel.style.color = "var(--team-a)";
+        actionBtn.textContent = "Lock In Guess";
+      } else {
+        const t = state.activeTeam;
+        (t === "A" ? cardA : cardB).classList.add("active-turn");
+        const who = pinDropper(t);
+        const what = who ? `${who} ${VERB[state.game]}` : { geo: "Place your pin", timeline: "Pick the year", estimate: "Type your estimate" }[state.game];
+        turnLabel.textContent = `Team ${t}'s Turn — ${what}${t === "A" ? " (Team B look away!)" : ""}`;
+        turnLabel.style.color = t === "A" ? "var(--team-a)" : "var(--team-b)";
+        actionBtn.textContent = t === "A" ? "Lock In Team A" : (state.game === "estimate" ? "Lock In Team B" : "Lock In & Reveal");
+      }
+      if (geo) actionBtn.disabled = !state.pending;
+    }
+
+    function handleAction() {
+      if (IS_PLAYER) { playerAction(); return; }
+      if (isLive()) { liveAction(); return; }
+
+      if (state.phase === "guess") {
+        const val = readInput();
+        if (!val) return;
+        const gs = { val, d: distOf(val, curQ()) };
+        state.pending = null;
+        if (state.mode === "solo") {
+          state.guess.A = gs;
+          finishRound();
+        } else if (state.activeTeam === "A") {
+          state.guess.A = gs;
+          state.activeTeam = "B";
+          renderAll();
+        } else {
+          state.guess.B = gs;
+          if (state.game === "estimate") { state.phase = "bet"; renderAll(); }
+          else finishRound();
+        }
+      } else if (state.phase === "bet") {
+        if (state.bet.A && state.bet.B) finishRound();
+      } else {
+        nextRound();
+      }
+    }
+
+    function applyReveal(r) {
+      state.scores.A += r.teams.A.add;
+      if (!r.solo) state.scores.B += r.teams.B.add;
+      const row = t => r.game === "estimate" ? `+${r.teams[t].add} pts` : `${fmtN(r.teams[t].add)} ${r.game === "geo" ? "km" : "yrs"}`;
+      state.history.push({ round: state.roundIndex + 1, target: r.title.replace(/^Answer: /, ""), a: row("A"), b: row("B") });
+      lastReveal = r;
+      state.phase = "reveal";
+    }
+
+    function finishRound() {
+      const solo = state.mode === "solo";
+      const mk = t => {
+        const gs = state.guess[t];
+        return gs ? { val: gs.val.v !== undefined ? gs.val.v : null, d: gs.d, n: 1 } : { val: null, d: null, n: 0 };
+      };
+      const pins = [];
+      ["A", "B"].forEach(t => {
+        const gs = state.guess[t];
+        if (gs) pins.push({ name: solo ? "You" : t, team: t, val: gs.val, d: gs.d });
+      });
+      if (state.game === "geo") pins.forEach(p => { p.name = solo ? "Your Guess" : "Team " + p.team; });
+      const r = buildReveal({ A: mk("A"), B: mk("B") }, state.game === "estimate" ? state.bet : {}, pins, null);
+      r.solo = solo;
+      applyReveal(r);
+      showBanner(r);
+      renderAll();
+    }
+
+    function resetRound() {
+      state.activeTeam = "A";
+      state.phase = "guess";
+      state.pending = null;
+      state.guess = { A: null, B: null };
+      state.bet = { A: null, B: null };
+      lastReveal = null;
+      if (isLive() && live) { live.phase = "guess"; live.guesses = {}; live.bets = {}; live.est = null; live.reveal = null; }
+    }
+
+    function nextRound() {
+      if (state.roundIndex < rounds() - 1) {
+        state.roundIndex++;
+        resetRound();
+        $("resultBanner").classList.remove("visible");
+        resetZoom();
+        renderAll();
+        if (isLive()) publishState();
+      } else {
+        showFinalModal();
+        if (isLive() && live) { live.phase = "final"; publishState(); }
+      }
+    }
+
+    function winnerKey() {
+      const { A, B } = state.scores;
+      if (A === B) return "tie";
+      return (A < B) === G().lowWins ? "A" : "B";
+    }
+
+    function showFinalModal() {
+      const banner = $("winnerBanner");
+      document.querySelectorAll(".col-b").forEach(el => { el.style.display = isTeamMode() ? "table-cell" : "none"; });
+      $("finalTitle").textContent = `Final Results — ${rounds()} Rounds Complete`;
+
+      const rule = G().lowWins
+        ? (state.game === "geo" ? "Lowest cumulative kilometer deviation wins." : "Fewest years off in total wins.")
+        : "Most points win: 2 for the closer estimate, 1 for a correct bet.";
+      let how = "";
+      if (isLive() && state.game !== "estimate") how = captainMode() ? " Each round counts the answer of the team's captain." : " Each round counts the average of a team's answers.";
+      $("finalNote").textContent = rule + how;
+
+      if (state.mode === "solo") {
+        banner.textContent = `Total: ${fmtScore(state.scores.A)} across ${rounds()} rounds!`;
+      } else {
+        const w = winnerKey(), sA = fmtScore(state.scores.A), sB = fmtScore(state.scores.B);
+        banner.textContent = w === "tie" ? `🤝 It's a Tie! Both teams finished at ${sA}`
+          : w === "A" ? `🏆 Team A Wins! (${sA} vs ${sB})` : `🏆 Team B Wins! (${sB} vs ${sA})`;
+      }
+
+      const wm = $("winnerMembers");
+      wm.textContent = "";
+      if (isTeamMode() && winnerKey() !== "tie") {
+        const w = winnerKey();
+        if (roster[w].length) wm.textContent = "Congrats: " + roster[w].join(", ");
+      }
+
+      $("summaryTableBody").innerHTML = state.history.map(row => `
+        <tr>
+          <td>${row.round}</td>
+          <td>${esc(row.target)}</td>
+          <td style="color: var(--team-a); font-weight: 600;">${esc(row.a)}</td>
+          ${isTeamMode() ? `<td style="color: var(--team-b); font-weight: 600;">${esc(row.b)}</td>` : ""}
+        </tr>
+      `).join("");
+
+      $("finalModal").classList.add("visible");
+    }
+
+    function restartGame() {
+      state.roundIndex = 0;
+      resetRound();
+      state.scores = { A: 0, B: 0 };
+      state.history = [];
+      if (isLive() && live) live.gameNo = (live.gameNo || 0) + 1;
+      $("resultBanner").classList.remove("visible");
+      $("finalModal").classList.remove("visible");
+      resetZoom();
+      renderAll();
+      if (isLive()) publishState();
+    }
+
+    // ---- Session name: a label so players can see they joined the right game ----
+    const SESSION_KEY = "teamArenaSessionName";
+    const DEFAULT_SESSION = "Team Challenge";
+    let sessionRaw = "";
+    try { sessionRaw = localStorage.getItem(SESSION_KEY) || ""; } catch (e) {}
+    const cleanSession = v => String(v || "").replace(/\s+/g, " ").trim().slice(0, 40);
+    const sessionName = () => cleanSession(sessionRaw) || DEFAULT_SESSION;
+
+    let sessionTimer = null;
+    function setSessionName(v) {
+      sessionRaw = String(v || "").slice(0, 40);
+      try { localStorage.setItem(SESSION_KEY, sessionRaw); } catch (e) {}
+      ["sessionInput", "liveSessionInput"].forEach(id => { if (document.activeElement !== $(id)) $(id).value = sessionRaw; });
+      if (live) {
+        live.sessionName = sessionName();
+        renderLobby();
+        clearTimeout(sessionTimer);
+        sessionTimer = setTimeout(publishState, 400);
+      }
+      syncHeader();
+    }
+
+    // =====================================================================
+    //  LIVE MODE — phones join the host screen
+    //  The host screen is the authority. Phones and host talk to a small
+    //  server on the same Netlify site (/api/…): the host writes the game
+    //  state, phones read it and drop their answers into an inbox.
+    // =====================================================================
+    const API = "/api/";
+    const QR_LIB = "https://cdn.jsdelivr.net/npm/qrcode-generator@1/qrcode.js";
+    const LIVE_KEY = "teamArenaLiveHost";
+    const PLAYER_KEY = "teamArenaPlayer";
+    const HOST_POLL_MS = 1500;
+    const PLAYER_POLL_MS = 2000;
+
+    let live = null;            // host session
+    let liveConnecting = false;
+
+    const scriptCache = {};
+    function loadScript(src) {
+      if (!scriptCache[src]) {
+        scriptCache[src] = new Promise((resolve, reject) => {
+          const s = document.createElement("script");
+          s.src = src;
+          s.onload = resolve;
+          s.onerror = () => { delete scriptCache[src]; reject(new Error("Could not load " + src)); };
+          document.head.appendChild(s);
+        });
+      }
+      return scriptCache[src];
+    }
+
+    function randomId(len) {
+      return Array.from({ length: len }, () => "abcdefghijklmnopqrstuvwxyz0123456789"[Math.floor(Math.random() * 36)]).join("");
+    }
+
+    const formatCode = c => c || "";
+    const cleanCode = v => String(v || "").toUpperCase().replace(/[^A-Z]/g, "");
+    const cleanName = v => String(v || "").replace(/\s+/g, " ").trim().slice(0, 20);
+    const normName = v => cleanName(v).toLowerCase();
+
+    async function api(path, opts) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 10000);
+      try {
+        const r = await fetch(API + path, Object.assign({ cache: "no-store", signal: ctrl.signal }, opts || {}));
+        let body = null;
+        try { body = await r.json(); } catch (e) {}
+        if (!r.ok) { const err = new Error((body && body.error) || ("HTTP " + r.status)); err.status = r.status; throw err; }
+        return body;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    // ---------------- Host side ----------------
+    function setLiveMsg(text, info) {
+      const el = $("liveMsg");
+      el.textContent = text || "";
+      el.classList.toggle("info", !!info);
+    }
+
+    function openLiveModal() {
+      $("setupModal").classList.remove("visible");
+      $("liveModal").classList.add("visible");
+      renderLobby();
+    }
+
+    function closeLiveModal() {
+      $("liveModal").classList.remove("visible");
+      updateUI();
+    }
+
+    // seed: optional { A: [names], B: [names], cap: { A: name, B: name } } from the host's own list
+    async function openLive(seed) {
+      if (IS_PLAYER) return;
+      if (seed && live) endLive();
+      openLiveModal();
+      if (live || liveConnecting) return;
+      liveConnecting = true;
+      setLiveMsg("Creating the game room…", true);
+      try {
+        const room = await api("create", { method: "POST" });
+        live = {
+          code: room.code,
+          hostKey: room.hostKey,
+          players: [],      // { id, name, team, joined }
+          guesses: {},      // id -> { val, d } for the current round
+          bets: {},         // id -> 'A' | 'B' (estimate)
+          est: null,        // team estimates during the bet phase
+          kicked: [],
+          phase: "lobby",   // lobby | guess | bet | reveal | final
+          reveal: null,
+          gameNo: 0,
+          pinMode: "all",                  // all | rotate | fixed
+          captains: { A: null, B: null },  // chosen captains (fixed mode)
+          seeded: false,
+          autoStart: false,
+          sessionName: sessionName()
+        };
+        if (seed) {
+          ["A", "B"].forEach(t => seed[t].forEach(name => {
+            const p = { id: "seat_" + randomId(8), name, team: t, joined: false };
+            live.players.push(p);
+            if (seed.cap[t] === name) live.captains[t] = p.id;
+          }));
+          live.pinMode = "fixed";
+          live.seeded = true;
+          live.autoStart = true;
+        }
+        attachHost();
+        setLiveMsg("");
+        syncHeader();
+        renderLobby();
+        publishState();
+      } catch (e) {
+        setLiveMsg("Could not create a game room (" + e.message + "). Check the internet connection and try again.");
+      } finally {
+        liveConnecting = false;
+      }
+    }
+
+    // Host typed the aliases, drew teams and picked captains: only the two captains need a phone
+    function goLiveWithCaptains() {
+      if (!roster.A.length || !roster.B.length) {
+        $("setupMsg").textContent = "Draw teams first.";
+        return;
+      }
+      const cap = { A: roster.A.includes(rosterCap.A) ? rosterCap.A : roster.A[0], B: roster.B.includes(rosterCap.B) ? rosterCap.B : roster.B[0] };
+      openLive({ A: roster.A.slice(), B: roster.B.slice(), cap });
+    }
+
+    function attachHost() {
+      live.fails = 0;
+      const poll = async () => {
+        if (!live) return;
+        const me = live;
+        try {
+          const res = await api("inbox?room=" + me.code, { headers: { "x-host-key": me.hostKey } });
+          if (live !== me) return;
+          if (me.fails >= 3) setLiveMsg("");
+          me.fails = 0;
+          (res.msgs || []).forEach(hostOnMessage);
+        } catch (e) {
+          if (live !== me) return;
+          me.fails++;
+          if (me.fails === 3) setLiveMsg("Connection problem — retrying… (" + e.message + ")");
+        }
+        if (live === me) me.pollTimer = setTimeout(poll, HOST_POLL_MS);
+      };
+      clearTimeout(live.pollTimer);
+      live.pollTimer = setTimeout(poll, 300);
+    }
+
+    const teamCount = t => live.players.filter(p => p.team === t).length;
+    const teamsDrawn = () => live.players.some(p => p.team);
+    const hasJoined = p => p.joined !== false;
+
+    // Captain mode: only one player per team answers
+    const captainMode = () => !!live && live.pinMode !== "all";
+
+    function captainId(team) {
+      const members = live.players.filter(p => p.team === team);
+      if (!members.length) return null;
+      if (live.pinMode === "fixed") {
+        const chosen = members.find(p => p.id === live.captains[team]);
+        return (chosen || members[0]).id;
+      }
+      return members[state.roundIndex % members.length].id;   // rotate
+    }
+
+    function captainPlayer(team) {
+      const id = captainId(team);
+      return live.players.find(x => x.id === id) || null;
+    }
+
+    function captainName(team) {
+      const p = captainPlayer(team);
+      return p ? p.name : null;
+    }
+
+    function setPinMode(v) {
+      if (!live) return;
+      if (live.phase === "lobby") live.pinMode = ["all", "rotate", "fixed"].includes(v) ? v : "all";
+      renderLobby();
+      publishState();
+    }
+
+    function setCaptain(team, id) {
+      if (!live || live.pinMode !== "fixed") return;
+      live.captains[team] = id;
+      // an answer from the previous captain no longer counts
+      live.players.forEach(p => { if (p.team === team && p.id !== id) { delete live.guesses[p.id]; delete live.bets[p.id]; } });
+      maybeAutoStart();
+      renderLobby();
+      updateUI();
+      publishState();
+    }
+
+    function syncRoster() {
+      roster = {
+        A: live.players.filter(p => p.team === "A").map(p => p.name),
+        B: live.players.filter(p => p.team === "B").map(p => p.name)
+      };
+    }
+
+    function uniqueName(name) {
+      const taken = new Set(live.players.map(p => p.name.toLowerCase()));
+      if (!taken.has(name.toLowerCase())) return name;
+      for (let i = 2; i < 99; i++) {
+        const candidate = `${name} (${i})`;
+        if (!taken.has(candidate.toLowerCase())) return candidate;
+      }
+      return name + " " + randomId(3);
+    }
+
+    // Starts the game as soon as both captains are connected (host-listed teams)
+    function maybeAutoStart() {
+      if (!live || !live.autoStart || live.phase !== "lobby" || !captainMode()) return;
+      const ready = ["A", "B"].every(t => { const c = captainPlayer(t); return c && hasJoined(c); });
+      if (ready) { live.autoStart = false; startLive(); }
+    }
+
+    function eligible(p) {
+      return !!p && !!p.team && hasJoined(p) && (!captainMode() || captainId(p.team) === p.id);
+    }
+
+    function hostOnMessage(m) {
+      if (!live || !m || typeof m.id !== "string" || !m.id || m.id.length > 40) return;
+      if (live.kicked.includes(m.id)) return;
+      if (m.t !== "join" && m.game !== (live.gameNo || 0)) return;   // answer from a previous game
+      const p = live.players.find(x => x.id === m.id);
+
+      if (m.t === "join") {
+        if (!p) {
+          const name = cleanName(m.name);
+          if (!name || live.players.length >= 200) return;
+          // A seat the host listed in advance is claimed by the matching alias
+          const seat = live.players.find(x => x.joined === false && normName(x.name) === normName(name));
+          if (seat) {
+            const old = seat.id;
+            seat.id = m.id;
+            seat.joined = true;
+            ["A", "B"].forEach(t => { if (live.captains[t] === old) live.captains[t] = m.id; });
+          } else {
+            const np = { id: m.id, name: uniqueName(name), team: null, joined: true };
+            // Late joiners (teams already drawn) go to the smaller team
+            if (teamsDrawn()) np.team = teamCount("A") <= teamCount("B") ? "A" : "B";
+            live.players.push(np);
+          }
+          syncRoster();
+          maybeAutoStart();
+        }
+      } else if (m.t === "guess") {
+        if (live.phase !== "guess" || m.round !== state.roundIndex || !eligible(p)) return;
+        let val;
+        if (state.game === "geo") {
+          const lon = Number(m.lon), lat = Number(m.lat);
+          if (!isFinite(lon) || !isFinite(lat) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return;
+          val = { lon, lat };
+        } else {
+          const v = Number(m.v);
+          if (!isFinite(v) || Math.abs(v) > 1e15) return;
+          if (state.game === "timeline" && (v < TL_MIN || v > TL_MAX)) return;
+          val = { v: state.game === "timeline" ? Math.round(v) : v };
+        }
+        live.guesses[p.id] = { val, d: distOf(val, curQ()) };
+      } else if (m.t === "bet") {
+        if (live.phase !== "bet" || m.round !== state.roundIndex || !eligible(p)) return;
+        if (m.on !== "A" && m.on !== "B") return;
+        live.bets[p.id] = m.on;
+      } else {
+        return;
+      }
+      renderLobby();
+      renderInput();
+      updateUI();
+      publishState();
+    }
+
+    function liveProgress() {
+      if (!live) return { done: 0, total: 0 };
+      const playing = live.players.filter(eligible);
+      const bag = live.phase === "bet" ? live.bets : live.guesses;
+      return { done: playing.filter(p => bag[p.id] !== undefined).length, total: playing.length };
+    }
+
+    function teamGuesses(t) {
+      return live.players.filter(p => p.team === t && eligible(p) && live.guesses[p.id])
+        .map(p => ({ p, g: live.guesses[p.id] }));
+    }
+
+    function median(arr) {
+      const a = arr.slice().sort((x, y) => x - y), n = a.length;
+      return n % 2 ? a[(n - 1) / 2] : (a[n / 2 - 1] + a[n / 2]) / 2;
+    }
+
+    function teamBet(t) {
+      const votes = live.players.filter(p => p.team === t && eligible(p)).map(p => live.bets[p.id]).filter(Boolean);
+      if (!votes.length) return null;
+      const a = votes.filter(v => v === "A").length, b = votes.length - a;
+      return a === b ? t : (a > b ? "A" : "B");
+    }
+
+    function liveAction() {
+      if (!live) return;
+      if (state.phase === "guess") {
+        if (!Object.keys(live.guesses).length) return;
+        if (state.game === "estimate") {
+          // Team estimate = the captain's number, or the median of the team
+          live.est = {};
+          ["A", "B"].forEach(t => {
+            const gs = teamGuesses(t);
+            live.est[t] = gs.length ? median(gs.map(x => x.g.val.v)) : null;
+          });
+          live.bets = {};
+          live.phase = "bet";
+          state.phase = "bet";
+          renderAll();
+          publishState();
+        } else {
+          revealLive();
+        }
+      } else if (state.phase === "bet") {
+        revealLive();
+      } else {
+        nextRound();
+      }
+    }
+
+    function revealLive() {
+      const q = curQ(), game = state.game, pins = [], teams = {};
+      ["A", "B"].forEach(t => {
+        const gs = teamGuesses(t);
+        gs.forEach(x => pins.push({ id: x.p.id, name: x.p.name, team: t, val: x.g.val, d: x.g.d }));
+        if (game === "estimate") {
+          const est = live.est ? live.est[t] : null;
+          teams[t] = { val: est, d: est == null ? null : Math.abs(est - q.answer), n: gs.length };
+        } else if (!gs.length) {
+          teams[t] = { val: null, d: null, n: 0 };
+        } else {
+          teams[t] = {
+            val: game === "timeline" && gs.length === 1 ? gs[0].g.val.v : null,
+            d: Math.round(gs.reduce((s, x) => s + x.g.d, 0) / gs.length),
+            n: gs.length
+          };
+        }
+      });
+      const bets = game === "estimate" ? { A: teamBet("A"), B: teamBet("B") } : {};
+      const caps = captainMode() ? { A: captainName("A"), B: captainName("B") } : null;
+      const r = buildReveal(teams, bets, pins, caps);
+      if (caps) r.capIds = { A: captainId("A"), B: captainId("B") };
+      live.reveal = r;
+      live.phase = "reveal";
+      applyReveal(r);
+      showBanner(r);
+      renderAll();
+      publishState();
+    }
+
+    function buildState() {
+      const q = curQ();
+      const inGame = live.phase !== "lobby";
+      return {
+        v: 1,
+        ts: Date.now(),
+        game: live.gameNo || 0,
+        gameType: state.game,
+        session: live.sessionName || DEFAULT_SESSION,
+        phase: live.phase,
+        round: state.roundIndex,
+        total: rounds(),
+        clue: inGame ? q.clue : "",
+        unit: state.game === "estimate" ? q.unit : "",
+        est: live.phase === "bet" ? live.est : null,
+        captains: captainMode() ? { A: captainId("A"), B: captainId("B") } : null,
+        players: live.players.map(p => ({ id: p.id, name: p.name, team: p.team, joined: hasJoined(p) })),
+        kicked: live.kicked.slice(-60),
+        answered: Object.keys(live.phase === "bet" ? live.bets : live.guesses),
+        scores: state.scores,
+        reveal: (live.phase === "reveal" || live.phase === "final") ? live.reveal : null,
+        winner: live.phase === "final" ? winnerKey() : null
+      };
+    }
+
+    function publishState() {
+      if (!live || !live.hostKey) return;
+      saveLive();
+      const me = live;
+      if (me.pubBusy) { me.pubDirty = true; return; }
+      me.pubBusy = true;
+      me.pubDirty = false;
+      api("state?room=" + me.code, {
+        method: "PUT",
+        headers: { "content-type": "application/json", "x-host-key": me.hostKey },
+        body: JSON.stringify(buildState())
+      }).catch(() => { me.pubDirty = true; })
+        .finally(() => {
+          me.pubBusy = false;
+          if (me.pubDirty && live === me) setTimeout(publishState, 150);
+        });
+    }
+
+    const LIVE_FIELDS = ["code", "hostKey", "players", "guesses", "bets", "est", "kicked", "phase", "reveal", "gameNo", "pinMode", "captains", "seeded", "autoStart", "sessionName"];
+
+    function saveLive() {
+      try {
+        const o = { ts: Date.now(), mode: state.mode };
+        LIVE_FIELDS.forEach(k => { o[k] = live[k]; });
+        o.game = { game: state.game, roundIndex: state.roundIndex, phase: state.phase, scores: state.scores, history: state.history };
+        sessionStorage.setItem(LIVE_KEY, JSON.stringify(o));
+      } catch (e) {}
+    }
+
+    // Survive an accidental reload of the host screen
+    async function resumeLive() {
+      let saved = null;
+      try { saved = JSON.parse(sessionStorage.getItem(LIVE_KEY) || "null"); } catch (e) {}
+      if (!saved || !saved.code || Date.now() - saved.ts > 6 * 3600 * 1000) return;
+      if (!saved.hostKey) return;
+      liveConnecting = true;
+      try {
+        await api("state?room=" + saved.code);   // the room must still exist
+        live = { players: [], guesses: {}, bets: {}, est: null, kicked: [], phase: "lobby", reveal: null, gameNo: 0, pinMode: "all", captains: { A: null, B: null }, seeded: false, autoStart: false };
+        LIVE_FIELDS.forEach(k => { if (saved[k] !== undefined && saved[k] !== null) live[k] = saved[k]; });
+        syncRoster();
+        attachHost();
+        if (saved.game && GAMES[saved.game.game]) state.game = saved.game.game;
+        syncHeader();
+        if (saved.mode === "live" && live.phase !== "lobby") {
+          state.mode = "live";
+          Object.assign(state, saved.game);
+          state.pending = null;
+          lastReveal = live.reveal;
+          syncModeButtons();
+          $("setupModal").classList.remove("visible");
+          if (state.phase === "reveal" && lastReveal) showBanner(lastReveal);
+          renderAll();
+          if (live.phase === "final") showFinalModal();
+        } else {
+          renderAll();
+          openLiveModal();
+        }
+        publishState();
+      } catch (e) {
+        try { sessionStorage.removeItem(LIVE_KEY); } catch (e2) {}
+      } finally {
+        liveConnecting = false;
+      }
+    }
+
+    function makePlayerChip(p) {
+      const c = document.createElement("span");
+      const isCap = captainMode() && p.team && captainId(p.team) === p.id;
+      c.className = "chip" + (hasJoined(p) ? "" : " pending") + (isCap ? " cap" : "");
+      const n = document.createElement("span");
+      n.className = "chip-name";
+      n.textContent = (isCap ? "★ " : "") + p.name + (live.seeded && hasJoined(p) ? " ✓" : "");
+      if (live.pinMode === "fixed" && p.team) {
+        n.classList.add("clickable");
+        n.title = "Make " + p.name + " captain of Team " + p.team;
+        n.onclick = () => setCaptain(p.team, p.id);
+      }
+      const x = document.createElement("button");
+      x.className = "chip-x";
+      x.type = "button";
+      x.title = "Remove " + p.name;
+      x.textContent = "×";
+      x.onclick = () => kickPlayer(p.id);
+      c.appendChild(n);
+      c.appendChild(x);
+      return c;
+    }
+
+    function renderLobby() {
+      if (!live) {
+        $("roomCode").textContent = "…";
+        $("joinUrl").textContent = "—";
+        $("playerCount").textContent = "0";
+        $("lobbyPlayers").textContent = "";
+        $("liveTeamPreview").style.display = "none";
+        $("captainHint").style.display = "none";
+        $("liveStartBtn").disabled = true;
+        return;
+      }
+      const joinUrl = location.origin + location.pathname + "?join=" + live.code;
+      $("liveHeading").textContent = `${live.sessionName || DEFAULT_SESSION} — join on your phone`;
+      if (document.activeElement !== $("liveSessionInput")) $("liveSessionInput").value = live.sessionName || "";
+      $("roomCode").textContent = formatCode(live.code);
+      $("joinUrl").textContent = joinUrl.replace(/^https?:\/\//, "");
+
+      if (live.qrFor !== joinUrl) {
+        live.qrFor = joinUrl;
+        loadScript(QR_LIB).then(() => {
+          const qr = qrcode(0, "M");
+          qr.addData(joinUrl);
+          qr.make();
+          $("qrBox").innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+        }).catch(() => { $("qrBox").textContent = ""; });
+      }
+
+      $("playerCount").textContent = live.players.filter(hasJoined).length;
+      const drawn = teamsDrawn();
+      const list = $("lobbyPlayers");
+      list.textContent = "";
+      if (!drawn) live.players.forEach(p => list.appendChild(makePlayerChip(p)));
+
+      $("liveTeamPreview").style.display = drawn ? "grid" : "none";
+      if (drawn) {
+        ["A", "B"].forEach(t => {
+          const box = $("live" + t);
+          box.textContent = "";
+          live.players.filter(p => p.team === t).forEach(p => box.appendChild(makePlayerChip(p)));
+          $("liveTitle" + t).textContent = `Team ${t} (${teamCount(t)})`;
+        });
+      }
+
+      const inLobby = live.phase === "lobby";
+      $("pinModeSelect").value = live.pinMode;
+      $("pinModeSelect").disabled = !inLobby;
+
+      const hint = $("captainHint");
+      hint.style.display = captainMode() ? "" : "none";
+      if (live.seeded && inLobby && live.autoStart) {
+        const st = t => { const c = captainPlayer(t); return c ? `★ ${c.name} (Team ${t}) ${hasJoined(c) ? "✓ joined" : "… waiting"}` : `Team ${t}: no captain`; };
+        hint.textContent = `Captains join with exactly their alias: ${st("A")} · ${st("B")}. The game starts automatically when both are in. Click a name to change a captain.`;
+      } else if (live.pinMode === "fixed") {
+        hint.textContent = drawn ? "★ = captain. Click a name to make that player the captain." : "Draw teams first, then click a name to choose each captain.";
+      } else {
+        hint.textContent = "★ = captain of the current round. The role moves on to the next team member every round.";
+      }
+
+      $("liveDrawBtn").style.display = inLobby && !live.seeded ? "" : "none";
+      $("liveStartBtn").style.display = inLobby ? "" : "none";
+      $("liveBackBtn").style.display = inLobby ? "none" : "";
+      $("liveDrawBtn").textContent = drawn ? "🎲 Reshuffle" : "🎲 Draw Teams";
+      $("liveStartBtn").textContent = live.seeded ? "Start now →" : "Start Game →";
+      $("liveStartBtn").disabled = !(teamCount("A") && teamCount("B"));
+    }
+
+    function kickPlayer(id) {
+      if (!live) return;
+      live.players = live.players.filter(p => p.id !== id);
+      delete live.guesses[id];
+      delete live.bets[id];
+      if (!id.startsWith("seat_")) live.kicked.push(id);
+      syncRoster();
+      renderLobby();
+      updateUI();
+      publishState();
+    }
+
+    function drawTeamsLive() {
+      if (!live || live.phase !== "lobby" || live.seeded) return;
+      if (live.players.length < 2) {
+        setLiveMsg("At least 2 players need to join first.");
+        return;
+      }
+      const s = shuffle(live.players);
+      const half = Math.random() < 0.5 ? Math.ceil(s.length / 2) : Math.floor(s.length / 2);
+      s.forEach((p, i) => { p.team = i < half ? "A" : "B"; });
+      live.captains = { A: null, B: null };
+      syncRoster();
+      setLiveMsg("");
+      renderLobby();
+      publishState();
+    }
+
+    function startLive() {
+      if (!live) return;
+      if (!(teamCount("A") && teamCount("B"))) {
+        setLiveMsg("Draw teams first — each team needs at least one player.");
+        return;
+      }
+      live.autoStart = false;
+      state.mode = "live";
+      syncModeButtons();
+      $("liveModal").classList.remove("visible");
+      restartGame();   // resets to round 1 and publishes
+    }
+
+    function endLive() {
+      if (!live) return;
+      const me = live;
+      clearTimeout(me.pollTimer);
+      api("state?room=" + me.code, {
+        method: "PUT",
+        headers: { "content-type": "application/json", "x-host-key": me.hostKey },
+        body: JSON.stringify({ v: 1, ts: Date.now(), phase: "closed", session: me.sessionName })
+      }).catch(() => {});
+      live = null;
+      try { sessionStorage.removeItem(LIVE_KEY); } catch (e) {}
+      $("qrBox").textContent = "";
+      syncHeader();
+    }
+
+    function endLiveAndReset() {
+      endLive();
+      roster = { A: [], B: [] };
+      rosterCap = { A: null, B: null };
+      state.mode = "2-team";
+      syncModeButtons();
+      $("liveModal").classList.remove("visible");
+      $("teamPreview").style.display = "none";
+      $("captainPickHint").style.display = "none";
+      $("startActions").style.display = "none";
+      $("drawBtn").textContent = "🎲 Draw Teams";
+      setLiveMsg("");
+      restartGame();
+      $("setupModal").classList.add("visible");
+    }
+
+    // ---------------- Player side (phone) ----------------
+    const player = {
+      id: null, name: "", code: "", client: null, online: false,
+      s: null,            // last state from host
+      roundKey: null, phaseKey: null,
+      canGuess: false,
+      sending: null,      // guess / bet waiting for host confirmation
+      myVal: null, myBet: null,
+      timer: null
+    };
+
+    const playerMe = () => (player.s && player.s.players ? player.s.players.find(p => p.id === player.id) : null) || null;
+    const playerKicked = () => !!(player.s && player.s.kicked && player.s.kicked.includes(player.id));
+
+    function playerPub(msg) {
+      if (!player.client) return;
+      msg.game = player.s && typeof player.s.game === "number" ? player.s.game : 0;
+      api("send?room=" + player.code, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(msg) })
+        .catch(() => {});   // re-sent by playerTick until the host confirms
+    }
+
+    async function playerPoll() {
+      if (!player.client) return;
+      const myRoom = player.code;
+      try {
+        const s = await api("state?room=" + myRoom);
+        if (!player.client || player.code !== myRoom) return;
+        if (!player.online) { player.online = true; }
+        playerOnState(s);
+      } catch (e) {
+        if (!player.client || player.code !== myRoom) return;
+        player.online = false;
+        playerRender();
+      }
+      if (player.client && player.code === myRoom) {
+        player.pollTimer = setTimeout(playerPoll, document.hidden ? PLAYER_POLL_MS * 3 : PLAYER_POLL_MS);
+      }
+    }
+
+    function initPlayer() {
+      document.body.classList.add("player-mode");
+      $("setupModal").classList.remove("visible");
+      $("joinModal").classList.add("visible");
+      $("gameTitle").textContent = "";
+      const urlCode = cleanCode(params.get("join"));
+      $("codeInput").value = urlCode ? formatCode(urlCode) : "";
+      ["codeInput", "aliasInput"].forEach(id => $(id).addEventListener("keydown", e => { if (e.key === "Enter") joinGame(); }));
+      let saved = null;
+      try { saved = JSON.parse(sessionStorage.getItem(PLAYER_KEY) || "null"); } catch (e) {}
+      if (saved && saved.id && saved.name && saved.code === urlCode) {
+        player.id = saved.id;
+        $("aliasInput").value = saved.name;
+        joinGame();
+      }
+    }
+
+    async function joinGame() {
+      if (player.client || player.joining) return;
+      const code = cleanCode($("codeInput").value);
+      const name = cleanName($("aliasInput").value);
+      const msg = $("joinMsg");
+      msg.classList.remove("info");
+      if (!/^[A-Z]{5}$/.test(code)) {
+        msg.textContent = "Please check the room code — it has 5 letters, e.g. KXMPB.";
+        return;
+      }
+      if (!name) { msg.textContent = "Please enter your alias."; return; }
+
+      msg.textContent = "Connecting…";
+      msg.classList.add("info");
+      $("joinBtn").disabled = true;
+      player.joining = true;
+      let first;
+      try {
+        first = await api("state?room=" + code);
+      } catch (e) {
+        msg.classList.remove("info");
+        msg.textContent = e.status === 404
+          ? "There is no game with this room code. Check the code on the host screen."
+          : "Can't reach the game right now. Check your connection and try again.";
+        $("joinBtn").disabled = false;
+        player.joining = false;
+        return;
+      }
+      player.joining = false;
+      $("joinBtn").disabled = false;
+      if (first && first.phase === "closed") {
+        msg.classList.remove("info");
+        msg.textContent = "This game has already ended.";
+        return;
+      }
+
+      player.code = code;
+      player.name = name;
+      player.id = player.id || "p" + randomId(10);
+      try { sessionStorage.setItem(PLAYER_KEY, JSON.stringify({ id: player.id, name, code })); } catch (e) {}
+
+      player.client = {};          // marks "joined a room"
+      player.online = true;
+      msg.textContent = "";
+      $("joinModal").classList.remove("visible");
+      playerOnState(first);
+      playerPub({ t: "join", id: player.id, name: player.name });
+      player.timer = setInterval(playerTick, 3000);
+      player.pollTimer = setTimeout(playerPoll, 800);
+      playerRender();
+    }
+
+    function leaveRoom() {
+      clearInterval(player.timer);
+      clearTimeout(player.pollTimer);
+      Object.assign(player, { id: null, client: null, online: false, s: null, roundKey: null, phaseKey: null, canGuess: false, sending: null, myVal: null, myBet: null });
+      state.pending = null;
+      state.phase = "guess";
+      lastReveal = null;
+      try { sessionStorage.removeItem(PLAYER_KEY); } catch (e) {}
+      $("joinModal").classList.add("visible");
+      renderAll();
+    }
+
+    // Re-send until the host confirms (covers flaky phone connections)
+    function playerTick() {
+      const s = player.s;
+      if (s && (s.phase === "closed" || playerKicked())) return;
+      if (!s || !playerMe()) playerPub({ t: "join", id: player.id, name: player.name });
+      if (player.sending) playerPub(player.sending);
+    }
+
+    function playerIsCap(s, meP) {
+      return !s.captains || (!!meP && !!meP.team && s.captains[meP.team] === player.id);
+    }
+
+    function playerOnState(s) {
+      if (!s || s.v !== 1) return;
+      if (player.s && player.s.ts && s.ts && s.ts < player.s.ts) return;   // ignore out-of-order
+      player.s = s;
+      if (s.phase !== "closed") {
+        if (GAMES[s.gameType]) state.game = s.gameType;
+        const key = s.game + ":" + s.round;
+        if (key !== player.roundKey) {
+          player.roundKey = key;
+          state.pending = null;
+          player.sending = null;
+          player.myVal = null;
+          player.myBet = null;
+          resetZoom();
+        }
+        if (s.phase !== player.phaseKey) {
+          player.phaseKey = s.phase;
+          player.sending = null;
+        }
+        state.roundIndex = s.round;
+        state.phase = (s.phase === "reveal" || s.phase === "final") ? "reveal" : (s.phase === "bet" ? "bet" : "guess");
+        lastReveal = state.phase === "reveal" ? s.reveal : null;
+        const meP = playerMe();
+        const answered = !!meP && (s.answered || []).includes(player.id);
+        if (answered) player.sending = null;
+        const can = !!meP && !!meP.team && playerIsCap(s, meP) && !answered && !player.sending;
+        player.canGuess = s.phase === "guess" && can;
+        player.canBet = s.phase === "bet" && can;
+        if (!playerIsCap(s, meP)) state.pending = null;
+      } else {
+        player.canGuess = false;
+        player.canBet = false;
+      }
+      renderInput();
+      renderPins();
+      playerRender();
+    }
+
+    function playerAction() {
+      const s = player.s;
+      if (!player.client) { $("joinModal").classList.add("visible"); return; }
+      if (!s || playerKicked() || s.phase === "closed") { leaveRoom(); return; }
+      if (!player.canGuess) return;
+      const val = readInput();
+      if (!val) return;
+      const msg = { t: "guess", id: player.id, round: s.round };
+      if (state.game === "geo") { msg.lon = +val.lon.toFixed(4); msg.lat = +val.lat.toFixed(4); }
+      else { msg.v = val.v; player.myVal = state.game === "timeline" ? String(val.v) : fmtN(val.v) + (s.unit || ""); }
+      player.sending = msg;
+      player.canGuess = false;
+      playerPub(msg);
+      renderInput();
+      playerRender();
+    }
+
+    function playerBet(on) {
+      const s = player.s;
+      if (!s || !player.canBet) return;
+      player.myBet = on;
+      player.sending = { t: "bet", id: player.id, round: s.round, on };
+      player.canBet = false;
+      playerPub(player.sending);
+      renderInput();
+      playerRender();
+    }
+
+    // My own answer in a reveal, or my captain's
+    function playerPin(r) {
+      const meP = playerMe();
+      if (!r || !r.pins || !meP) return null;
+      const viaCap = !!(r.capIds && meP.team && r.capIds[meP.team] !== player.id);
+      const id = viaCap ? r.capIds[meP.team] : player.id;
+      const pin = r.pins.find(p => p.id === id);
+      if (!pin) return viaCap ? null : { pin: null, who: "You" };
+      return { pin, who: viaCap ? pin.name : "You" };
+    }
+
+    function playerView() {
+      const s = player.s, meP = playerMe();
+      if (!player.client || !s || !meP || s.phase === "lobby" || s.phase === "closed" || playerKicked()) return { key: "none", html: "" };
+      const base = [s.gameType, s.game, s.round, s.phase].join("|");
+      const iAmCap = playerIsCap(s, meP);
+      const answered = (s.answered || []).includes(player.id);
+      if (s.phase === "guess") {
+        if (!meP.team) return { key: base + "|noteam", html: "" };
+        if (!iAmCap) return { key: base + "|wait", html: note("Your captain answers for the team. Talk it through together!") };
+        if (answered || player.sending) return { key: base + "|locked|" + player.myVal, html: `<p class="round">Your answer</p><output class="big">${esc(player.myVal || "✓")}</output>` };
+        return { key: base + "|in", html: s.gameType === "timeline" ? tlInputHtml() : ebInputHtml() };
+      }
+      if (s.phase === "bet") {
+        const est = s.est || {};
+        if (!iAmCap) return { key: base + "|bwait|" + JSON.stringify(est), html: `<p class="round">Team estimates</p>${estLinesHtml(est, s.unit)}${note("Your captain places the bet.")}` };
+        const locked = answered || !!player.sending;
+        return {
+          key: base + "|bet|" + (player.myBet || "") + (locked ? 1 : 0) + JSON.stringify(est),
+          html: `<p class="round">Which estimate is closer?</p>${betHtml([meP.team], est, { [meP.team]: player.myBet }, s.unit, locked)}${locked ? note("Bet placed ✓") : ""}`
+        };
+      }
+      if ((s.phase === "reveal" || s.phase === "final") && s.reveal) return { key: base + "|rev", html: revealHtml(s.reveal) };
+      return { key: base, html: "" };
+    }
+
+    function playerRender() {
+      const s = player.s, meP = playerMe();
+      const roundLabel = $("roundLabel"), turn = $("turnLabel"), clue = $("clueText"), btn = $("actionBtn");
+      const banner = $("resultBanner"), pill = $("playerPill");
+      const teamColor = meP && meP.team === "B" ? "var(--team-b)" : "var(--team-a)";
+      const caps = s && s.captains ? s.captains : null;
+      const iAmCap = !!(caps && meP && meP.team && caps[meP.team] === player.id);
+      const myCap = caps && meP && meP.team ? (s.players.find(p => p.id === caps[meP.team]) || null) : null;
+
+      const sess = s && s.session ? s.session : "";
+      $("gameTitle").textContent = [sess, s && GAMES[s.gameType] && s.phase !== "lobby" ? GAMES[s.gameType].name : ""].filter(Boolean).join(" · ");
+      $("roundsBadge").textContent = s && s.total ? `${s.total} Rounds` : "Live";
+      $("mapHint").textContent = "Tap to place your pin • pinch or use + / − to zoom";
+
+      const shownName = meP ? meP.name : player.name;
+      pill.textContent = shownName ? shownName + (meP && meP.team ? ` · Team ${meP.team}` : "") + (iAmCap ? " · ★ Captain" : "") : "Not joined";
+      pill.style.borderColor = meP && meP.team ? teamColor : "var(--border)";
+      pill.style.color = meP && meP.team ? teamColor : "var(--text)";
+
+      banner.classList.remove("visible");
+      turn.style.color = "var(--muted)";
+      btn.textContent = "Lock In";
+      btn.disabled = true;
+
+      const set = (r, t, c) => { roundLabel.textContent = r; turn.textContent = t; clue.textContent = c; };
+
+      if (!player.client) {
+        set("JOIN", "", "Enter the room code and your alias to join.");
+        btn.textContent = "Join a game";
+        btn.disabled = false;
+        return;
+      }
+      const room = "ROOM " + formatCode(player.code);
+      if (!s) {
+        set(room, player.online ? "Looking for the game…" : "Reconnecting…", "Waiting for the host screen. If nothing happens, check the room code.");
+        btn.textContent = "Change room code";
+        btn.disabled = false;
+        return;
+      }
+      if (s.phase === "closed") {
+        set(room, "", `The host ended ${sess ? "“" + sess + "”" : "this game"}. Thanks for playing!`);
+        btn.textContent = "Join another game";
+        btn.disabled = false;
+        return;
+      }
+      if (playerKicked()) {
+        set(room, "", "The host removed you from this game.");
+        btn.textContent = "Join again";
+        btn.disabled = false;
+        return;
+      }
+      if (!meP) {
+        set(room, "Joining…", "Hang on — registering you with the host…");
+        return;
+      }
+
+      const gt = s.gameType;
+      const joined = s.players.filter(p => p.joined !== false);
+      const total = caps ? Object.values(caps).filter(Boolean).length : joined.filter(p => p.team).length;
+      const done = (s.answered || []).length;
+      const roundTxt = `ROUND ${s.round + 1} / ${s.total}`;
+      const answered = (s.answered || []).includes(player.id);
+      const capName = myCap ? myCap.name : "Your captain";
+
+      if (s.phase === "lobby") {
+        set("LOBBY", `${joined.length} player${joined.length === 1 ? "" : "s"} joined`,
+          `You joined “${sess || "the game"}”. ` + (meP.team
+            ? `You're on Team ${meP.team}${iAmCap ? " — and you're the captain" : ""}! Waiting for the game to start…`
+            : "Waiting for the host to draw teams…"));
+        if (meP.team) turn.style.color = teamColor;
+      } else if (s.phase === "guess") {
+        const how = { geo: "tap the map (pinch to zoom)", timeline: "set the year", estimate: "type your estimate" }[gt];
+        const verb = VERB[gt];
+        if (!meP.team) {
+          set(roundTxt, "Waiting for a team…", s.clue);
+        } else if (caps && !iAmCap) {
+          const capDone = (s.answered || []).includes(caps[meP.team]);
+          set(roundTxt, capDone ? `${capName} locked in ✓ for Team ${meP.team}` : `${capName} ${verb} for Team ${meP.team} — help them decide!`, s.clue);
+          turn.style.color = capDone ? "var(--target)" : teamColor;
+          btn.textContent = capDone ? "Locked In ✓" : "Captain's turn";
+        } else if (answered) {
+          set(roundTxt, `Locked in ✓ — ${done} / ${total} answers in`, s.clue);
+          turn.style.color = "var(--target)";
+          btn.textContent = "Locked In ✓";
+        } else if (player.sending) {
+          set(roundTxt, "Sending your answer…", s.clue);
+        } else {
+          set(roundTxt, `${caps ? "You're the captain — " : ""}${caps ? how : how.charAt(0).toUpperCase() + how.slice(1)}, then lock in`, s.clue);
+          turn.style.color = teamColor;
+          btn.disabled = gt === "geo" ? !state.pending : false;
+        }
+      } else if (s.phase === "bet") {
+        btn.textContent = "Waiting for the reveal…";
+        if (caps && !iAmCap) {
+          set(roundTxt, `${capName} places the bet for Team ${meP.team}`, s.clue);
+        } else if (answered || player.sending) {
+          set(roundTxt, `Bet placed ✓ — ${done} / ${total} bets in`, s.clue);
+          turn.style.color = "var(--target)";
+        } else {
+          set(roundTxt, "Which estimate is closer? Tap one below.", s.clue);
+          turn.style.color = teamColor;
+        }
+      } else if (s.phase === "reveal" && s.reveal) {
+        const r = s.reveal;
+        set(roundTxt, "Round complete", s.clue);
+        turn.style.color = "var(--target)";
+        let first = null;
+        const mine = playerPin(r);
+        if (mine && r.game !== "estimate") {
+          first = mine.pin
+            ? `${mine.who}: ${r.game === "timeline" ? mine.pin.val.v + ", " : ""}${distText(r.game, mine.pin.d)}`
+            : "You: no answer this round";
+        } else if (mine && mine.pin && r.game === "estimate" && !r.capIds) {
+          first = `Your estimate: ${fmtN(mine.pin.val.v)}${r.unit}`;
+        }
+        showBanner(r, first);
+        btn.textContent = "Waiting for next round…";
+      } else if (s.phase === "final") {
+        const w = s.winner;
+        const unit = GAMES[gt] ? GAMES[gt].unit : "";
+        set("FINAL", meP.team && w === meP.team ? "That's your team!" : "", "Game over — thanks for playing!");
+        turn.style.color = "var(--target)";
+        $("resultTitle").textContent = w === "tie" ? "🤝 It's a tie!" : `🏆 Team ${w} wins!`;
+        $("resultFact").textContent = GAMES[gt] && GAMES[gt].lowWins ? "Lowest total wins." : "Most points win.";
+        const box = $("resultScores");
+        box.textContent = "";
+        box.appendChild(scoreSpan(`Team A: ${fmtN(s.scores.A)} ${unit}`, "var(--team-a)"));
+        box.appendChild(scoreSpan(`Team B: ${fmtN(s.scores.B)} ${unit}`, "var(--team-b)"));
+        banner.classList.add("visible");
+        btn.textContent = "Game over";
+      }
+
+      if (!player.online) { turn.textContent = "Reconnecting…"; turn.style.color = "#fca5a5"; }
+    }
+
+    // ---- Boot ----
+    $("sessionInput").value = sessionRaw;
+    syncHeader();
+    if (IS_PLAYER) {
+      initPlayer();
+    } else {
+      resumeLive();
+    }
+    renderAll();
+  </script>
+</body>
+</html>
