@@ -480,6 +480,7 @@
       </select>
       <button class="btn btn-secondary" onclick="openSetup()" title="Participants, teams and join code">👥 Teams</button>
       <a class="btn btn-secondary" href="?join" title="Join a running game from this device">📱 Join</a>
+      <button class="btn btn-secondary" id="rankingHeaderBtn" onclick="showRankingNow()" style="display:none;" title="Show the individual ranking so far">📊 Ranking</button>
       <a class="btn btn-secondary" id="viewerHeaderLink" href="#" target="_blank" rel="noopener" style="display:none;" title="Open the results-only screen for a projector">📺 Viewer</a>
       <div class="mode-switch">
         <button class="mode-btn active" id="btnMode2" onclick="setMode('2-team')">2 Teams Battle</button>
@@ -670,8 +671,23 @@
         </thead>
         <tbody id="summaryTableBody"></tbody>
       </table>
+      <div id="personalBox" style="display:none;">
+        <h3 style="font-size:1.1rem; margin-top:6px;">Individual ranking</h3>
+        <p style="font-size: 0.85rem; color: var(--muted);" id="personalNote"></p>
+        <table>
+          <thead>
+            <tr><th>#</th><th>Name</th><th>Team</th><th>Answers</th><th id="personalAvgHead">Avg. off</th><th>Best round</th></tr>
+          </thead>
+          <tbody id="personalBody"></tbody>
+        </table>
+        <div class="setup-actions" style="margin-bottom:12px;">
+          <button class="btn btn-secondary" onclick="downloadRanking()">⬇ Download ranking (CSV for Excel)</button>
+          <button class="btn btn-secondary" onclick="copyRanking(this)">📋 Copy ranking</button>
+        </div>
+      </div>
       <div style="display: flex; justify-content: flex-end; gap: 10px;">
-        <button class="btn" onclick="restartGame()">Play Again</button>
+        <button class="btn btn-secondary" id="finalCloseBtn" style="display:none;" onclick="document.getElementById('finalModal').classList.remove('visible')">Back to game</button>
+        <button class="btn" id="finalPlayAgainBtn" onclick="restartGame()">Play Again</button>
       </div>
     </div>
   </div>
@@ -1207,6 +1223,7 @@
       $("gameTitle").textContent = (live && live.sessionName ? live.sessionName + " · " : "") + G().title;
       if (!IS_PLAYER && !IS_VIEWER) {
         $("viewerHeaderLink").style.display = live ? "" : "none";
+        $("rankingHeaderBtn").style.display = live ? "" : "none";
         $("viewerHeaderLink").href = viewerUrl();
       }
       $("roundsBadge").textContent = `${rounds()} Rounds`;
@@ -1478,7 +1495,7 @@
       return (A < B) === G().lowWins ? "A" : "B";
     }
 
-    function showFinalModal() {
+    function showFinalModal(soFar) {
       const banner = $("winnerBanner");
       document.querySelectorAll(".col-b").forEach(el => { el.style.display = isTeamMode() ? "table-cell" : "none"; });
       $("finalTitle").textContent = `Final Results — ${rounds()} Rounds Complete`;
@@ -1514,6 +1531,13 @@
         </tr>
       `).join("");
 
+      renderPersonal();
+      const midGame = soFar === true && !(live && live.phase === "final");
+      $("finalTitle").textContent = midGame
+        ? `Standings after ${state.history.length} of ${rounds()} rounds`
+        : `Final Results — ${rounds()} Rounds Complete`;
+      $("finalCloseBtn").style.display = midGame ? "" : "none";
+      $("finalPlayAgainBtn").style.display = midGame ? "none" : "";
       $("finalModal").classList.add("visible");
     }
 
@@ -1522,7 +1546,7 @@
       resetRound();
       state.scores = { A: 0, B: 0 };
       state.history = [];
-      if (isLive() && live) live.gameNo = (live.gameNo || 0) + 1;
+      if (isLive() && live) { live.gameNo = (live.gameNo || 0) + 1; live.personal = {}; }
       $("resultBanner").classList.remove("visible");
       $("finalModal").classList.remove("visible");
       resetZoom();
@@ -1908,6 +1932,95 @@
       }
     }
 
+    // ---- Individual results: kept per player for the whole game ----
+    const PERSONAL_UNIT = { geo: "km", timeline: "years", estimate: "%" };
+
+    function recordPersonal(pins, q) {
+      if (!live) return;
+      live.personal = live.personal || {};
+      pins.forEach(p => {
+        // Estimate & Bet: percentage off, so questions of any size compare fairly
+        const off = state.game === "estimate"
+          ? (q.answer ? Math.abs(p.val.v - q.answer) / Math.abs(q.answer) * 100 : 0)
+          : p.d;
+        const rec = live.personal[p.id] || (live.personal[p.id] = { name: p.name, team: p.team, rounds: [] });
+        rec.name = p.name;
+        rec.team = p.team;
+        rec.rounds = rec.rounds.filter(x => x.round !== state.roundIndex);
+        rec.rounds.push({ round: state.roundIndex, off });
+      });
+    }
+
+    function personalRanking() {
+      const recs = live && live.personal ? Object.values(live.personal) : [];
+      const rows = recs.filter(r => r.rounds.length).map(r => {
+        const total = r.rounds.reduce((s, x) => s + x.off, 0);
+        const best = r.rounds.reduce((b, x) => (b === null || x.off < b.off ? x : b), null);
+        return { name: r.name, team: r.team, n: r.rounds.length, avg: total / r.rounds.length, best };
+      });
+      // More answers first is not fair to late joiners; rank by average, ties by more answers
+      rows.sort((a, b) => a.avg - b.avg || b.n - a.n);
+      return rows;
+    }
+
+    const fmtOff = v => state.game === "estimate" ? `${fmtN(Math.round(v * 10) / 10)} %` : `${fmtN(Math.round(v))} ${PERSONAL_UNIT[state.game]}`;
+
+    function renderPersonal() {
+      const box = $("personalBox");
+      const rows = isLive() ? personalRanking() : [];
+      box.style.display = rows.length ? "" : "none";
+      if (!rows.length) return;
+      $("personalAvgHead").textContent = state.game === "estimate" ? "Avg. off (%)" : `Avg. off (${PERSONAL_UNIT[state.game]})`;
+      $("personalNote").textContent = (captainMode() ? "Only the captains answered, so only they are ranked. " : "")
+        + "Ranked by the average distance from the right answer over the rounds each person answered — lower is better.";
+      $("personalBody").innerHTML = rows.map((r, i) => `
+        <tr>
+          <td>${i + 1}</td>
+          <td style="font-weight:700;">${esc(r.name)}</td>
+          <td style="color: var(--team-${r.team === "B" ? "b" : "a"}); font-weight:600;">${r.team}</td>
+          <td>${r.n} / ${rounds()}</td>
+          <td style="font-weight:600;">${fmtOff(r.avg)}</td>
+          <td>R${r.best.round + 1}: ${fmtOff(r.best.off)}</td>
+        </tr>`).join("");
+    }
+
+    function rankingCsv(sep) {
+      const unit = state.game === "estimate" ? "%" : PERSONAL_UNIT[state.game];
+      const head = ["Rank", "Name", "Team", "Answers", "Avg off (" + unit + ")", "Best round", "Best (" + unit + ")"];
+      const cell = v => {
+        const t = String(v);
+        return sep === "," && /[",\n;]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+      };
+      const num = v => String(Math.round(v * 10) / 10).replace(".", sep === ";" ? "," : ".");
+      const lines = [head.join(sep)].concat(personalRanking().map((r, i) =>
+        [i + 1, r.name, r.team, r.n, num(r.avg), r.best.round + 1, num(r.best.off)].map(cell).join(sep)));
+      return lines.join("\r\n");
+    }
+
+    function downloadRanking() {
+      // Semicolons and decimal commas so German Excel opens it in columns
+      const blob = new Blob(["\ufeff" + rankingCsv(";")], { type: "text/csv;charset=utf-8" });
+      const a = document.createElement("a");
+      const day = new Date().toISOString().slice(0, 10);
+      const name = (live && live.sessionName ? live.sessionName : "ranking").replace(/[^A-Za-z0-9 _-]/g, "").trim().replace(/\s+/g, "_") || "ranking";
+      a.href = URL.createObjectURL(blob);
+      a.download = `${name}_${GAMES[state.game].name.replace(/[^A-Za-z0-9]+/g, "_")}_${day}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    }
+
+    function copyRanking(btn) {
+      const text = rankingCsv("\t");
+      const done = ok => { btn.textContent = ok ? "✓ Copied — paste into Excel" : "Copy failed"; setTimeout(() => { btn.textContent = "📋 Copy ranking"; }, 2500); };
+      try { navigator.clipboard.writeText(text).then(() => done(true), () => done(false)); } catch (e) { done(false); }
+    }
+
+    function showRankingNow() {
+      if (!live) return;
+      showFinalModal(true);
+    }
+
     function revealLive() {
       const q = curQ(), game = state.game, pins = [], teams = {};
       ["A", "B"].forEach(t => {
@@ -1930,6 +2043,7 @@
       const caps = captainMode() ? { A: captainName("A"), B: captainName("B") } : null;
       const r = buildReveal(teams, bets, pins, caps);
       if (caps) r.capIds = { A: captainId("A"), B: captainId("B") };
+      recordPersonal(pins, q);
       live.reveal = r;
       live.phase = "reveal";
       applyReveal(r);
@@ -1981,7 +2095,7 @@
         });
     }
 
-    const LIVE_FIELDS = ["code", "hostKey", "players", "guesses", "bets", "est", "kicked", "phase", "reveal", "gameNo", "pinMode", "captains", "seeded", "autoStart", "sessionName", "autoReveal"];
+    const LIVE_FIELDS = ["code", "hostKey", "players", "guesses", "bets", "est", "kicked", "phase", "reveal", "gameNo", "pinMode", "captains", "seeded", "autoStart", "sessionName", "autoReveal", "personal"];
 
     function saveLive() {
       try {
