@@ -41,4 +41,6 @@ assert.equal(inbox.body.msgs.length, 2);
 assert.equal(inbox.body.msgs.find(m => m.t === "guess").v, 1903);
 assert.equal(inbox.body.msgs.find(m => m.t === "guess").evil, undefined);
 assert.equal((await call("GET", "inbox?room=" + code, undefined, { "x-host-key": hostKey })).body.msgs.length, 0);
+const timed = await handle(new Request("https://x.test/api/state?room=" + code), store);
+assert.ok(Math.abs(Number(timed.headers.get("x-server-now")) - Date.now()) < 5000);
 console.log("all relay checks passed");

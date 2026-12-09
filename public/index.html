@@ -452,6 +452,17 @@
     .game-card span { font-size: 0.88rem; color: var(--muted); line-height: 1.4; }
     .game-card em { font-style: normal; font-size: 0.75rem; font-weight: 700; color: #a5b4fc; text-transform: uppercase; letter-spacing: 0.04em; }
     .chip.pending { opacity: 0.5; }
+    .timer-pill { font-size: 0.82rem; font-weight: 800; padding: 2px 10px; border-radius: 999px; background: rgba(94, 234, 212, 0.15); color: #5eead4; font-variant-numeric: tabular-nums; }
+    .timer-pill.urgent { background: rgba(248, 113, 113, 0.22); color: #fca5a5; }
+    body.viewer-mode .timer-pill { font-size: 1.3rem; padding: 4px 16px; }
+    .settings-box { display: flex; flex-direction: column; gap: 6px; background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; margin-top: 12px; }
+    .settings-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+    .settings-row .field-label { margin: 0; min-width: 130px; }
+    .seg { display: flex; gap: 6px; flex-wrap: wrap; }
+    .seg button { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 7px 14px; font-weight: 700; cursor: pointer; }
+    .seg button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); }
+    .settings-row input[type=range] { flex: 1; min-width: 140px; accent-color: var(--accent); }
+    .settings-row output { font-weight: 800; min-width: 52px; font-variant-numeric: tabular-nums; }
     .chip .chip-name.clickable { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
 
     @keyframes pulseRing {
@@ -515,6 +526,7 @@
       <div class="question-box">
         <div class="round-meta">
           <span class="round-pill" id="roundLabel">ROUND 1 / 10</span>
+          <span class="timer-pill" id="timerPill" style="display:none;"></span>
           <span class="turn-indicator" id="turnLabel" style="color: var(--team-a);"></span>
         </div>
         <div class="clue-text" id="clueText">Loading question...</div>
@@ -585,6 +597,18 @@
       <h2>Choose your game</h2>
       <p class="setup-hint" id="gameModalTeams"></p>
       <div class="game-cards" id="gameCards"></div>
+      <div class="settings-box">
+        <div class="settings-row">
+          <span class="field-label">Rounds per game</span>
+          <div class="seg" id="roundsSeg"></div>
+        </div>
+        <div class="settings-row">
+          <label class="check-row" for="timerChk" style="margin:0; min-width:130px;"><input type="checkbox" id="timerChk" onchange="setTimerOn(this.checked)" /> Time limit</label>
+          <input type="range" id="timerRange" min="10" max="90" step="5" aria-label="Seconds per question" oninput="setTimeLimit(this.value)" />
+          <output id="timerOut" for="timerRange"></output>
+        </div>
+        <p class="setup-hint" id="timerHint" style="margin:0;"></p>
+      </div>
       <div class="setup-actions">
         <button class="btn" id="gmStartScreen" onclick="gameModalStart('screen')">Start on this screen →</button>
         <button class="btn btn-live" id="gmStartLive" onclick="gameModalStart('live')">📱 Go live — captains play on their phones</button>
@@ -743,12 +767,20 @@
 
     // ---- Question pool: every new game draws a fresh random set ----
     const BANK = window.QUESTION_BANK || {};
-    const ROUNDS = { geo: 10, timeline: 8, estimate: 6 };
     const USED_KEY = "teamArenaUsed_";
-    Object.keys(GAMES).forEach(k => {
-      GAMES[k].bank = BANK[k] && BANK[k].length ? BANK[k] : GAMES[k].q;
-      GAMES[k].rounds = Math.min(ROUNDS[k], GAMES[k].bank.length);
-    });
+    const SETTINGS_KEY = "teamArenaSettings";
+    const ROUND_CHOICES = [5, 10, 15, 20];
+    let settings = { rounds: 10, timerOn: true, timeLimit: 30 };
+    try { Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}")); } catch (e) {}
+    if (!ROUND_CHOICES.includes(Number(settings.rounds))) settings.rounds = 10;
+    settings.timeLimit = Math.min(90, Math.max(10, Math.round(Number(settings.timeLimit) / 5) * 5 || 30));
+    const limitMs = () => settings.timerOn ? settings.timeLimit * 1000 : 0;
+
+    function applyRoundCount() {
+      Object.keys(GAMES).forEach(k => { GAMES[k].rounds = Math.min(Number(settings.rounds), GAMES[k].bank.length); });
+    }
+    Object.keys(GAMES).forEach(k => { GAMES[k].bank = BANK[k] && BANK[k].length ? BANK[k] : GAMES[k].q; });
+    applyRoundCount();
 
     // Picks questions this browser has not shown recently; starts over when the pool runs out
     function drawQuestions(k, remember) {
@@ -960,7 +992,7 @@
         return { key: k + "|live", html: note(state.game === "timeline" ? "The years come in from the phones." : "The estimates come in from the phones.") };
       }
       if (state.phase === "bet") {
-        const est = { A: state.guess.A.val.v, B: state.guess.B.val.v };
+        const est = { A: state.guess.A ? state.guess.A.val.v : null, B: state.guess.B ? state.guess.B.val.v : null };
         return { key: k + "|" + state.bet.A + state.bet.B, html: `<p class="round">Both estimates are in</p>${betHtml(["A", "B"], est, state.bet, curQ().unit, false)}` };
       }
       return { key: k, html: state.game === "timeline" ? tlInputHtml() : ebInputHtml() };
@@ -1325,6 +1357,33 @@
       $("gmStartLive").textContent = gmCtx === "live" ? "Start game →" : "📱 Go live — captains play on their phones";
     }
 
+    function saveSettings() {
+      try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) {}
+    }
+
+    function renderSettings() {
+      const seg = $("roundsSeg");
+      seg.textContent = "";
+      ROUND_CHOICES.forEach(n => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = n;
+        b.setAttribute("aria-pressed", String(Number(settings.rounds) === n));
+        b.onclick = () => { settings.rounds = n; saveSettings(); applyRoundCount(); renderGameCards(); };
+        seg.appendChild(b);
+      });
+      $("timerChk").checked = !!settings.timerOn;
+      $("timerRange").value = settings.timeLimit;
+      $("timerRange").disabled = !settings.timerOn;
+      $("timerOut").textContent = settings.timerOn ? `${settings.timeLimit} s` : "off";
+      $("timerHint").textContent = settings.timerOn
+        ? `Each answer (and each bet) must be locked in within ${settings.timeLimit} seconds. When time runs out, the round is revealed and missing answers count as no answer.`
+        : "No time limit: you reveal each round yourself (or automatically once everyone has answered).";
+    }
+
+    function setTimerOn(on) { settings.timerOn = !!on; saveSettings(); renderSettings(); }
+    function setTimeLimit(v) { settings.timeLimit = Math.min(90, Math.max(10, Number(v) || 30)); saveSettings(); renderSettings(); }
+
     function openGamePicker(ctx) {
       if (ctx === "roster" && !(roster.A.length && roster.B.length)) { $("setupMsg").textContent = "Draw teams first."; return; }
       gmCtx = ctx;
@@ -1332,6 +1391,7 @@
       $("setupModal").classList.remove("visible");
       $("liveModal").classList.remove("visible");
       renderGameCards();
+      renderSettings();
       $("gameModal").classList.add("visible");
     }
 
@@ -1449,7 +1509,18 @@
       if (state.phase === "guess") {
         const val = readInput();
         if (!val) return;
-        const gs = { val, d: distOf(val, curQ()) };
+        lockAnswer(val);
+      } else if (state.phase === "bet") {
+        if (state.bet.A && state.bet.B) finishRound();
+      } else {
+        nextRound();
+      }
+    }
+
+    // Records the active team's answer on the shared screen; val may be null when the time ran out
+    function lockAnswer(val) {
+      {
+        const gs = val ? { val, d: distOf(val, curQ()) } : null;
         state.pending = null;
         if (state.mode === "solo") {
           state.guess.A = gs;
@@ -1457,18 +1528,80 @@
         } else if (state.activeTeam === "A") {
           state.guess.A = gs;
           state.activeTeam = "B";
+          startScreenTimer();
+          panelKey = null;
           renderAll();
         } else {
           state.guess.B = gs;
-          if (state.game === "estimate") { state.phase = "bet"; renderAll(); }
+          if (state.game === "estimate" && (state.guess.A || state.guess.B)) { state.phase = "bet"; startScreenTimer(); renderAll(); }
           else finishRound();
         }
-      } else if (state.phase === "bet") {
-        if (state.bet.A && state.bet.B) finishRound();
-      } else {
-        nextRound();
       }
     }
+
+    // ---- Time limit ----
+    let screenDeadline = null;   // shared-screen modes, local clock
+    function startScreenTimer() {
+      screenDeadline = !isLive() && !IS_PLAYER && !IS_VIEWER && limitMs() ? Date.now() + limitMs() : null;
+    }
+
+    function remainingMs() {
+      if (IS_PLAYER || IS_VIEWER) {
+        const s = player.s;
+        if (!s || !s.deadline || (s.phase !== "guess" && s.phase !== "bet")) return null;
+        return s.deadline - serverTime();
+      }
+      if (isLive()) return live && live.deadline && (live.phase === "guess" || live.phase === "bet") ? live.deadline - serverTime() : null;
+      return screenDeadline && (state.phase === "guess" || state.phase === "bet") ? screenDeadline - Date.now() : null;
+    }
+
+    function screenTimeUp() {
+      screenDeadline = null;
+      if (state.phase === "guess") {
+        let val = null;
+        if (state.game === "geo") val = state.pending ? { lon: state.pending[0], lat: state.pending[1] } : null;
+        else if (state.game === "timeline") val = $("valRange") ? { v: Number($("valRange").value) } : null;
+        else { const el = $("valNum"); const v = el && el.value.trim() !== "" ? Number(el.value) : NaN; val = isFinite(v) ? { v } : null; }
+        lockAnswer(val);
+      } else if (state.phase === "bet") {
+        finishRound();
+      }
+    }
+
+    function liveTimeUp() {
+      if (!live) return;
+      live.deadline = null;
+      if (live.phase === "guess" && state.game === "estimate" && Object.keys(live.guesses).length) liveAction();
+      else revealLive();
+    }
+
+    let lastShownSec = null;
+    function tickTimer() {
+      const ms = remainingMs();
+      const pill = $("timerPill");
+      if (ms === null) {
+        if (pill.style.display !== "none") pill.style.display = "none";
+      } else {
+        const sec = Math.max(0, Math.ceil(ms / 1000));
+        if (sec !== lastShownSec || pill.style.display === "none") {
+          pill.style.display = "";
+          pill.textContent = sec > 0 ? `⏱ ${sec} s` : "⏱ Time's up";
+          pill.classList.toggle("urgent", sec <= 5);
+          lastShownSec = sec;
+        }
+      }
+      if (ms === null) return;
+      if (IS_PLAYER) {
+        if (ms <= 0 && (player.canGuess || player.canBet)) { player.canGuess = false; player.canBet = false; panelKey = null; renderInput(); playerRender(); }
+      } else if (IS_VIEWER) {
+        // display only
+      } else if (isLive()) {
+        if (ms < -1500) liveTimeUp();   // small grace for answers still on their way
+      } else if (ms <= 0) {
+        screenTimeUp();
+      }
+    }
+    setInterval(tickTimer, 250);
 
     function applyReveal(r) {
       state.scores.A += r.teams.A.add;
@@ -1480,6 +1613,7 @@
     }
 
     function finishRound() {
+      screenDeadline = null;
       const solo = state.mode === "solo";
       const mk = t => {
         const gs = state.guess[t];
@@ -1505,7 +1639,11 @@
       state.guess = { A: null, B: null };
       state.bet = { A: null, B: null };
       lastReveal = null;
-      if (isLive() && live) { live.phase = "guess"; live.guesses = {}; live.bets = {}; live.est = null; live.reveal = null; }
+      if (isLive() && live) {
+        live.phase = "guess"; live.guesses = {}; live.bets = {}; live.est = null; live.reveal = null;
+        live.deadline = limitMs() ? serverTime() + limitMs() : null;
+      }
+      startScreenTimer();
     }
 
     function nextRound() {
@@ -1649,11 +1787,17 @@
     const cleanName = v => String(v || "").replace(/\s+/g, " ").trim().slice(0, 20);
     const normName = v => cleanName(v).toLowerCase();
 
+    let serverOffset = 0;
+    const serverTime = () => Date.now() + serverOffset;
+
     async function api(path, opts) {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), 10000);
       try {
+        const t0 = Date.now();
         const r = await fetch(API + path, Object.assign({ cache: "no-store", signal: ctrl.signal }, opts || {}));
+        const sn = Number(r.headers.get("x-server-now"));
+        if (sn) serverOffset = sn - (t0 + Date.now()) / 2;
         let body = null;
         try { body = await r.json(); } catch (e) {}
         if (!r.ok) { const err = new Error((body && body.error) || ("HTTP " + r.status)); err.status = r.status; throw err; }
@@ -1864,6 +2008,7 @@
         }
       } else if (m.t === "guess") {
         if (live.phase !== "guess" || m.round !== state.roundIndex || !eligible(p)) return;
+        if (live.deadline && m.at && m.at > live.deadline + 1000) return;   // too late
         let val;
         if (state.game === "geo") {
           const lon = Number(m.lon), lat = Number(m.lat);
@@ -1878,6 +2023,7 @@
         live.guesses[p.id] = { val, d: distOf(val, curQ()) };
       } else if (m.t === "bet") {
         if (live.phase !== "bet" || m.round !== state.roundIndex || !eligible(p)) return;
+        if (live.deadline && m.at && m.at > live.deadline + 1000) return;   // too late
         if (m.on !== "A" && m.on !== "B") return;
         live.bets[p.id] = m.on;
       } else {
@@ -1943,7 +2089,7 @@
     function liveAction() {
       if (!live) return;
       if (state.phase === "guess") {
-        if (!Object.keys(live.guesses).length) return;
+        if (!Object.keys(live.guesses).length) { revealLive(); return; }
         if (state.game === "estimate") {
           // Team estimate = the captain's number, or the median of the team
           live.est = {};
@@ -1953,6 +2099,7 @@
           });
           live.bets = {};
           live.phase = "bet";
+          live.deadline = limitMs() ? serverTime() + limitMs() : null;
           state.phase = "bet";
           renderAll();
           publishState();
@@ -2078,6 +2225,7 @@
       const r = buildReveal(teams, bets, pins, caps);
       if (caps) r.capIds = { A: captainId("A"), B: captainId("B") };
       recordPersonal(pins, q);
+      live.deadline = null;
       live.reveal = r;
       live.phase = "reveal";
       applyReveal(r);
@@ -2100,6 +2248,7 @@
         total: rounds(),
         clue: inGame ? q.clue : "",
         unit: state.game === "estimate" ? q.unit : "",
+        deadline: (live.phase === "guess" || live.phase === "bet") && live.deadline ? live.deadline : null,
         est: live.phase === "bet" ? live.est : null,
         captains: captainMode() ? { A: captainId("A"), B: captainId("B") } : null,
         players: live.players.map(p => ({ id: p.id, name: p.name, team: p.team, joined: hasJoined(p) })),
@@ -2129,7 +2278,7 @@
         });
     }
 
-    const LIVE_FIELDS = ["code", "hostKey", "players", "guesses", "bets", "est", "kicked", "phase", "reveal", "gameNo", "pinMode", "captains", "seeded", "autoStart", "sessionName", "autoReveal", "personal"];
+    const LIVE_FIELDS = ["code", "hostKey", "players", "guesses", "bets", "est", "kicked", "phase", "reveal", "gameNo", "pinMode", "captains", "seeded", "autoStart", "sessionName", "autoReveal", "personal", "deadline"];
 
     function saveLive() {
       try {
@@ -2499,7 +2648,8 @@
         const meP = playerMe();
         const answered = !!meP && (s.answered || []).includes(player.id);
         if (answered) player.sending = null;
-        const can = !!meP && !!meP.team && playerIsCap(s, meP) && !answered && !player.sending;
+        const inTime = !s.deadline || s.deadline - serverTime() > 0;
+        const can = !!meP && !!meP.team && playerIsCap(s, meP) && !answered && !player.sending && inTime;
         player.canGuess = s.phase === "guess" && can;
         player.canBet = s.phase === "bet" && can;
         if (!playerIsCap(s, meP)) state.pending = null;
