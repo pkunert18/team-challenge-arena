@@ -692,6 +692,8 @@
     </div>
   </div>
 
+  <script src="questions.js"></script>
+  <script src="questions-more.js"></script>
   <script>
     // =====================================================================
     //  QUESTIONS
@@ -709,7 +711,7 @@
       { clue: "Anchored beneath flat-topped Table Mountain, this coastal legislative capital sits near the southwestern tip of Africa.", targetName: "Cape Town", country: "South Africa", lat: -33.9249, lon: 18.4241, funFact: "Cape Town's Table Mountain is one of the oldest mountains in the world—six times older than the Himalayas." }
     ];
 
-    const TL_MIN = 1900, TL_MAX = 2025;
+    const TL_MIN = 1800, TL_MAX = 2025;
     const TL_Q = [
       { clue: "In which year did the Wright brothers make the first powered flight?", year: 1903, funFact: "17 December 1903 at Kitty Hawk. The first flight lasted 12 seconds." },
       { clue: "In which year did Charles Lindbergh fly solo and non-stop across the Atlantic?", year: 1927, funFact: "New York to Paris in about 33.5 hours, in the Spirit of St. Louis." },
@@ -738,6 +740,37 @@
       estimate: { title: "Estimate & Bet",         q: EB_Q,  lowWins: false, unit: "pts", penalty: 0, icon: "🎲", name: "Estimate & Bet",
                   how: "Estimate a number in secret. Then both estimates are shown and each team bets on the one it believes is closer. 2 points for the closer estimate, 1 for a correct bet — most points win." }
     };
+
+    // ---- Question pool: every new game draws a fresh random set ----
+    const BANK = window.QUESTION_BANK || {};
+    const ROUNDS = { geo: 10, timeline: 8, estimate: 6 };
+    const USED_KEY = "teamArenaUsed_";
+    Object.keys(GAMES).forEach(k => {
+      GAMES[k].bank = BANK[k] && BANK[k].length ? BANK[k] : GAMES[k].q;
+      GAMES[k].rounds = Math.min(ROUNDS[k], GAMES[k].bank.length);
+    });
+
+    // Picks questions this browser has not shown recently; starts over when the pool runs out
+    function drawQuestions(k, remember) {
+      const gm = GAMES[k], n = gm.rounds, all = gm.bank.map((_, i) => i);
+      let used = [];
+      try { used = JSON.parse(localStorage.getItem(USED_KEY + k) || "[]"); } catch (e) {}
+      let fresh = all.filter(i => !used.includes(i));
+      if (fresh.length < n) { used = []; fresh = all; }
+      const picks = shuffle(fresh).slice(0, n);
+      if (remember) { try { localStorage.setItem(USED_KEY + k, JSON.stringify(used.concat(picks))); } catch (e) {} }
+      return picks;
+    }
+
+    function applyPicks(k, picks) {
+      const gm = GAMES[k];
+      if (!Array.isArray(picks) || !picks.length || !picks.every(i => gm.bank[i])) return false;
+      gm.q = picks.map(i => gm.bank[i]);
+      gm.picks = picks;
+      return true;
+    }
+
+    Object.keys(GAMES).forEach(k => applyPicks(k, drawQuestions(k, false)));
 
     // =====================================================================
     //  STATE & HELPERS
@@ -1274,7 +1307,7 @@
         const d = document.createElement("span");
         d.textContent = gm.how;
         const m = document.createElement("em");
-        m.textContent = `${gm.q.length} rounds`;
+        m.textContent = `${gm.rounds} random rounds · ${gm.bank.length} questions in the pool`;
         b.appendChild(h); b.appendChild(d); b.appendChild(m);
         b.onclick = () => { pickedGame = key; renderGameCards(); };
         box.appendChild(b);
@@ -1542,6 +1575,7 @@
     }
 
     function restartGame() {
+      if (!IS_PLAYER && !IS_VIEWER) applyPicks(state.game, drawQuestions(state.game, true));
       state.roundIndex = 0;
       resetRound();
       state.scores = { A: 0, B: 0 };
@@ -2101,7 +2135,7 @@
       try {
         const o = { ts: Date.now(), mode: state.mode };
         LIVE_FIELDS.forEach(k => { o[k] = live[k]; });
-        o.game = { game: state.game, roundIndex: state.roundIndex, phase: state.phase, scores: state.scores, history: state.history };
+        o.game = { game: state.game, roundIndex: state.roundIndex, phase: state.phase, scores: state.scores, history: state.history, picks: G().picks };
         sessionStorage.setItem(LIVE_KEY, JSON.stringify(o));
       } catch (e) {}
     }
@@ -2124,6 +2158,8 @@
         if (saved.mode === "live" && live.phase !== "lobby") {
           state.mode = "live";
           Object.assign(state, saved.game);
+          if (saved.game.picks) applyPicks(state.game, saved.game.picks);
+          delete state.picks;
           state.pending = null;
           lastReveal = live.reveal;
           syncModeButtons();
