@@ -2813,6 +2813,10 @@
           btn.textContent = "Locked In ✓";
         } else if (player.sending) {
           set(roundTxt, "Sending your answer…", s.clue);
+        } else if (s.deadline && s.deadline - serverTime() <= 0) {
+          set(roundTxt, "⏱ Time's up — waiting for the results…", s.clue);
+          turn.style.color = "#fca5a5";
+          btn.textContent = "Time's up";
         } else {
           set(roundTxt, `${caps ? "You're the captain — " : ""}${caps ? how : how.charAt(0).toUpperCase() + how.slice(1)}, then lock in`, s.clue);
           turn.style.color = teamColor;
@@ -2825,6 +2829,9 @@
         } else if (answered || player.sending) {
           set(roundTxt, `Bet placed ✓ — ${done} / ${total} bets in`, s.clue);
           turn.style.color = "var(--target)";
+        } else if (s.deadline && s.deadline - serverTime() <= 0) {
+          set(roundTxt, "⏱ Time's up — waiting for the results…", s.clue);
+          turn.style.color = "#fca5a5";
         } else {
           set(roundTxt, "Which estimate is closer? Tap one below.", s.clue);
           turn.style.color = teamColor;
