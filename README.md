@@ -11,4 +11,4 @@ Browser team games for workshops: Geo-Challenge (map), Timeline (years) and Esti
 - `netlify/functions/api.mjs` + `lib/arena.mjs` – a small relay on the same site (`/api/…`). The host writes the game state, phones read it and send their answers. Data lives in Netlify Blobs and rooms expire after 24 hours.
 - `test/arena.test.mjs` – checks the relay with an in-memory store: `npm test`.
 
-Deployed by Netlify from this repository (project `team-challenge-arena`).
+Deployed by Netlify from this repository (project `team-challenge-arena`). Play at https://team-challenge-arena.netlify.app
