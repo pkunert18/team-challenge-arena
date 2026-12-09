@@ -363,6 +363,19 @@
 
     body.player-mode .controls-top { display: none; }
     body.player-mode .player-pill { display: inline-block; }
+    body.viewer-mode .controls-top > :not(.scoreboard) { display: none; }
+    body.viewer-mode .action-area, body.viewer-mode .map-hint { display: none; }
+    body.viewer-mode .clue-text { font-size: 1.7rem; line-height: 1.3; }
+    body.viewer-mode .turn-indicator { font-size: 1.05rem; }
+    body.viewer-mode .round-pill { font-size: 0.95rem; }
+    body.viewer-mode .result-details h3 { font-size: 1.4rem; }
+    body.viewer-mode .result-scores { font-size: 1.1rem; }
+    body.viewer-mode .score-val { font-size: 1.2rem; }
+    .viewer-join { font-size: 1.1rem; color: var(--muted); }
+    .viewer-join b { color: #5eead4; letter-spacing: 0.08em; }
+    .check-row { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 0.9rem; font-weight: 600; cursor: pointer; }
+    .check-row input { width: 18px; height: 18px; accent-color: var(--accent); }
+    .viewer-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; font-size: 0.85rem; color: var(--muted); }
     body.player-mode header { padding: 10px 14px; }
     body.player-mode .brand h1 { font-size: 1rem; }
     body.player-mode main { padding: 10px 12px; gap: 10px; }
@@ -467,6 +480,7 @@
       </select>
       <button class="btn btn-secondary" onclick="openSetup()" title="Participants, teams and join code">👥 Teams</button>
       <a class="btn btn-secondary" href="?join" title="Join a running game from this device">📱 Join</a>
+      <a class="btn btn-secondary" id="viewerHeaderLink" href="#" target="_blank" rel="noopener" style="display:none;" title="Open the results-only screen for a projector">📺 Viewer</a>
       <div class="mode-switch">
         <button class="mode-btn active" id="btnMode2" onclick="setMode('2-team')">2 Teams Battle</button>
         <button class="mode-btn" id="btnMode1" onclick="setMode('solo')">Solo / All Together</button>
@@ -600,6 +614,11 @@
         <option value="rotate">One captain per team — changes every round</option>
         <option value="fixed">One captain per team — fixed (you choose)</option>
       </select>
+      <label class="check-row" for="autoRevealChk"><input type="checkbox" id="autoRevealChk" checked onchange="setAutoReveal(this.checked)" /> Reveal the results automatically when all answers are in</label>
+      <div class="viewer-row">
+        <a class="btn btn-secondary" id="viewerLink" href="#" target="_blank" rel="noopener">📺 Open viewer screen</a>
+        <span>For a projector or screen share: shows the question, progress and results only.</span>
+      </div>
       <p class="lobby-title" id="captainHint" style="display:none;"></p>
       <div id="lobbyList">
         <p class="lobby-title">Players joined: <strong id="playerCount">0</strong> — click × to remove someone</p>
@@ -709,6 +728,7 @@
     // =====================================================================
     const params = new URLSearchParams(location.search);
     const IS_PLAYER = params.has("join");   // phone view: <site>/?join=CODE
+    const IS_VIEWER = !IS_PLAYER && params.has("view");   // results-only screen: <site>/?view=CODE
     const COLOR_A = "#38bdf8", COLOR_B = "#f472b6", COLOR_TARGET = "#22c55e";
     const $ = id => document.getElementById(id);
     const esc = v => String(v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -902,7 +922,7 @@
       $("mapContainer").style.display = geo ? "" : "none";
       const panel = $("valuePanel");
       if (geo) { panel.style.display = "none"; panelKey = null; return; }
-      const v = IS_PLAYER ? playerView() : hostView();
+      const v = IS_VIEWER ? viewerView() : IS_PLAYER ? playerView() : hostView();
       panel.style.display = v.html ? "" : "none";
       if (v.key === panelKey) return;
       panelKey = v.key;
@@ -1095,7 +1115,7 @@
     // Click / tap map to drop pin
     svg.on("click", function(event) {
       if (state.game !== "geo" || state.phase !== "guess") return;
-      if (isLive()) return;                          // host screen: answers come from the phones
+      if (isLive() || IS_VIEWER) return;             // host / viewer screen: answers come from the phones
       if (IS_PLAYER && !player.canGuess) return;
       const transform = d3.zoomTransform(this);
       const [mx, my] = d3.pointer(event, this);
@@ -1185,6 +1205,10 @@
 
     function syncHeader() {
       $("gameTitle").textContent = (live && live.sessionName ? live.sessionName + " · " : "") + G().title;
+      if (!IS_PLAYER && !IS_VIEWER) {
+        $("viewerHeaderLink").style.display = live ? "" : "none";
+        $("viewerHeaderLink").href = viewerUrl();
+      }
       $("roundsBadge").textContent = `${rounds()} Rounds`;
       $("gameSelect").value = state.game;
       $("btnMode1").disabled = state.game === "estimate";
@@ -1289,6 +1313,7 @@
     const VERB = { geo: "drops the pin", timeline: "picks the year", estimate: "types the estimate" };
 
     function updateUI() {
+      if (IS_VIEWER) { viewerRender(); return; }
       if (IS_PLAYER) { playerRender(); return; }
 
       const q = curQ();
@@ -1367,6 +1392,7 @@
     }
 
     function handleAction() {
+      if (IS_VIEWER) return;
       if (IS_PLAYER) { playerAction(); return; }
       if (isLive()) { liveAction(); return; }
 
@@ -1622,7 +1648,8 @@
           captains: { A: null, B: null },  // chosen captains (fixed mode)
           seeded: false,
           autoStart: false,
-          sessionName: sessionName()
+          sessionName: sessionName(),
+          autoReveal: true
         };
         if (seed) {
           ["A", "B"].forEach(t => seed[t].forEach(name => {
@@ -1802,6 +1829,33 @@
       renderInput();
       updateUI();
       publishState();
+      maybeAutoReveal();
+    }
+
+    // Reveal by itself once everybody who should answer has answered
+    function maybeAutoReveal() {
+      if (!live || !live.autoReveal || state.mode !== "live") return;
+      if (live.phase !== "guess" && live.phase !== "bet") return;
+      const pr = liveProgress();
+      if (!pr.total || pr.done < pr.total) return;
+      clearTimeout(live.autoTimer);
+      const phase = live.phase, round = state.roundIndex;
+      live.autoTimer = setTimeout(() => {
+        if (!live || live.phase !== phase || state.roundIndex !== round) return;
+        const now = liveProgress();
+        if (now.total && now.done >= now.total) liveAction();
+      }, 1200);
+    }
+
+    function setAutoReveal(on) {
+      if (!live) return;
+      live.autoReveal = !!on;
+      saveLive();
+      maybeAutoReveal();
+    }
+
+    function viewerUrl() {
+      return live ? location.origin + location.pathname + "?view=" + live.code : "#";
     }
 
     function liveProgress() {
@@ -1927,7 +1981,7 @@
         });
     }
 
-    const LIVE_FIELDS = ["code", "hostKey", "players", "guesses", "bets", "est", "kicked", "phase", "reveal", "gameNo", "pinMode", "captains", "seeded", "autoStart", "sessionName"];
+    const LIVE_FIELDS = ["code", "hostKey", "players", "guesses", "bets", "est", "kicked", "phase", "reveal", "gameNo", "pinMode", "captains", "seeded", "autoStart", "sessionName", "autoReveal"];
 
     function saveLive() {
       try {
@@ -2042,6 +2096,8 @@
       }
 
       const inLobby = live.phase === "lobby";
+      $("autoRevealChk").checked = !!live.autoReveal;
+      $("viewerLink").href = viewerUrl();
       $("pinModeSelect").value = live.pinMode;
       $("pinModeSelect").disabled = !inLobby;
 
@@ -2371,6 +2427,7 @@
     }
 
     function playerRender() {
+      if (IS_VIEWER) { viewerRender(); return; }
       const s = player.s, meP = playerMe();
       const roundLabel = $("roundLabel"), turn = $("turnLabel"), clue = $("clueText"), btn = $("actionBtn");
       const banner = $("resultBanner"), pill = $("playerPill");
@@ -2505,10 +2562,106 @@
       if (!player.online) { turn.textContent = "Reconnecting…"; turn.style.color = "#fca5a5"; }
     }
 
+    // ---------------- Viewer side (projector / screen share) ----------------
+    function initViewer() {
+      document.body.classList.add("viewer-mode");
+      $("setupModal").classList.remove("visible");
+      const code = cleanCode(params.get("view"));
+      if (!/^[A-Z]{5}$/.test(code)) {
+        $("roundLabel").textContent = "VIEWER";
+        $("clueText").textContent = "This viewer link has no valid room code. Open it from the host's live lobby.";
+        return;
+      }
+      player.code = code;
+      player.client = {};          // read-only: polls the state, never sends
+      player.online = true;
+      playerPoll();
+    }
+
+    function viewerView() {
+      const s = player.s;
+      if (!s || s.phase === "lobby" || s.phase === "closed") return { key: "none", html: "" };
+      const base = [s.gameType, s.game, s.round, s.phase].join("|");
+      if (s.phase === "bet") {
+        return { key: base + JSON.stringify(s.est || {}), html: `<p class="round">Team estimates</p>${estLinesHtml(s.est || {}, s.unit)}${note("The teams are betting: which estimate is closer?")}` };
+      }
+      if ((s.phase === "reveal" || s.phase === "final") && s.reveal) return { key: base + "|rev", html: revealHtml(s.reveal) };
+      if (s.phase === "guess" && s.gameType !== "geo") return { key: base, html: note("The answers are coming in on the phones…") };
+      return { key: base, html: "" };
+    }
+
+    function viewerRender() {
+      const s = player.s;
+      const roundLabel = $("roundLabel"), turn = $("turnLabel"), clue = $("clueText"), banner = $("resultBanner");
+      const gm = s && GAMES[s.gameType] ? GAMES[s.gameType] : null;
+      const unit = gm ? gm.unit : "";
+      $("gameTitle").textContent = [s && s.session, gm && s.phase !== "lobby" ? gm.name : ""].filter(Boolean).join(" · ");
+      $("roundsBadge").textContent = s && s.total ? `${s.total} Rounds` : "Viewer";
+
+      const players = s && s.players ? s.players.filter(p => p.joined !== false || p.team) : [];
+      ["A", "B"].forEach(t => {
+        $("score" + "Team" + t).textContent = s && s.scores ? `${fmtN(s.scores[t])} ${unit}` : `0 ${unit}`;
+        const names = players.filter(p => p.team === t).map(p => p.name).join(", ");
+        $("members" + t).textContent = names;
+        $("members" + t).style.display = names ? "block" : "none";
+      });
+      $("cardTeamA").classList.remove("active-turn");
+      $("cardTeamB").classList.remove("active-turn");
+
+      banner.classList.remove("visible");
+      turn.style.color = "var(--muted)";
+      const set = (r, t, c) => { roundLabel.textContent = r; turn.textContent = t; clue.textContent = c; };
+
+      if (!s) {
+        set("VIEWER", player.online ? "Connecting…" : "Reconnecting…", "Waiting for the host screen.");
+        return;
+      }
+      const joinAt = (location.host + location.pathname).replace(/\/$/, "");
+      if (s.phase === "closed") { set("VIEWER", "", `“${s.session || "The game"}” has ended. Thanks for playing!`); return; }
+
+      const joined = players.filter(p => p.joined !== false);
+      const caps = s.captains;
+      const total = caps ? Object.values(caps).filter(Boolean).length : joined.filter(p => p.team).length;
+      const done = (s.answered || []).length;
+      const roundTxt = `ROUND ${s.round + 1} / ${s.total}`;
+
+      if (s.phase === "lobby") {
+        set("LOBBY", `${joined.length} player${joined.length === 1 ? "" : "s"} joined`, "");
+        clue.innerHTML = `<span class="viewer-join">Join on your phone: <b>${esc(joinAt)}</b> → “Join with room code” → <b>${esc(player.code)}</b></span>`;
+      } else if (s.phase === "guess") {
+        const who = caps ? "captains" : "answers";
+        set(roundTxt, `${done} / ${total} ${who} locked in`, s.clue);
+        turn.style.color = "#5eead4";
+      } else if (s.phase === "bet") {
+        set(roundTxt, `Bets: ${done} / ${total} placed`, s.clue);
+        turn.style.color = "#5eead4";
+      } else if (s.phase === "reveal" && s.reveal) {
+        set(roundTxt, "Round complete", s.clue);
+        turn.style.color = "var(--target)";
+        showBanner(s.reveal);
+      } else if (s.phase === "final") {
+        const w = s.winner;
+        set("FINAL", "Game over", "Thanks for playing!");
+        turn.style.color = "var(--target)";
+        $("resultTitle").textContent = w === "tie" ? "🤝 It's a tie!" : `🏆 Team ${w} wins!`;
+        const winners = w && w !== "tie" ? players.filter(p => p.team === w).map(p => p.name).join(", ") : "";
+        $("resultFact").textContent = winners ? "Congrats: " + winners : (gm && gm.lowWins ? "Lowest total wins." : "Most points win.");
+        const box = $("resultScores");
+        box.textContent = "";
+        box.appendChild(scoreSpan(`Team A: ${fmtN(s.scores.A)} ${unit}`, "var(--team-a)"));
+        box.appendChild(scoreSpan(`Team B: ${fmtN(s.scores.B)} ${unit}`, "var(--team-b)"));
+        banner.classList.add("visible");
+        if (w === "A" || w === "B") $("card" + "Team" + w).classList.add("active-turn");
+      }
+      if (!player.online) { turn.textContent = "Reconnecting…"; turn.style.color = "#fca5a5"; }
+    }
+
     // ---- Boot ----
     $("sessionInput").value = sessionRaw;
     syncHeader();
-    if (IS_PLAYER) {
+    if (IS_VIEWER) {
+      initViewer();
+    } else if (IS_PLAYER) {
       initPlayer();
     } else {
       resumeLive();
