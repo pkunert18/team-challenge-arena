@@ -757,11 +757,11 @@
     ];
 
     const GAMES = {
-      geo:      { title: "Geo-Challenge Map Game", q: GEO_Q, lowWins: true,  unit: "km",  penalty: 10000, icon: "🌍", name: "Geo-Challenge",
+      geo:      { title: "Geo-Challenge Map Game", q: GEO_Q, lowWins: true,  unit: "km",  icon: "🌍", name: "Geo-Challenge",
                   how: "A clue describes a city. Drop a pin on the world map where you think it is. Every kilometre off counts against your team — the lowest total wins." },
-      timeline: { title: "Timeline Challenge",     q: TL_Q,  lowWins: true,  unit: "yrs", penalty: 50, icon: "📅", name: "Timeline",
+      timeline: { title: "Timeline Challenge",     q: TL_Q,  lowWins: true,  unit: "yrs", icon: "📅", name: "Timeline",
                   how: "When did it happen? Pick the year on a slider. Every year off counts against your team — the lowest total wins." },
-      estimate: { title: "Estimate & Bet",         q: EB_Q,  lowWins: false, unit: "pts", penalty: 0, icon: "🎲", name: "Estimate & Bet",
+      estimate: { title: "Estimate & Bet",         q: EB_Q,  lowWins: false, unit: "pts", icon: "🎲", name: "Estimate & Bet",
                   how: "Estimate a number in secret. Then both estimates are shown and each team bets on the one it believes is closer. 2 points for the closer estimate, 1 for a correct bet — most points win." }
     };
 
@@ -858,12 +858,20 @@
       return `Answer: ${fmtN(q.answer)}${q.unit}`;
     }
 
+    // No answer counts as the worst possible answer to that question,
+    // so skipping a round is never better than guessing
+    function worstFor(q) {
+      if (state.game === "geo") return 20015;   // half of Earth's circumference: the far side of the globe
+      if (state.game === "timeline") return Math.max(q.year - TL_MIN, TL_MAX - q.year);
+      return 0;
+    }
+
     // Points for one round. Geo / timeline: distance is added (lowest total wins).
     // Estimate & Bet: 2 points for the closer estimate, 1 for a correct bet.
     function scoreRound(d, bets) {
       const out = { A: { add: 0 }, B: { add: 0 } };
       if (state.game !== "estimate") {
-        ["A", "B"].forEach(t => { out[t].add = d[t] == null ? G().penalty : d[t]; });
+        ["A", "B"].forEach(t => { out[t].add = d[t] == null ? worstFor(curQ()) : d[t]; });
         return out;
       }
       const a = d.A == null ? Infinity : d.A, b = d.B == null ? Infinity : d.B, min = Math.min(a, b);
@@ -911,7 +919,7 @@
       if (r.game === "estimate") {
         return `Team ${t}${cap}: ${T.val == null ? "no estimate" : fmtN(T.val) + r.unit} → +${T.add} pts`;
       }
-      if (T.d == null) return `Team ${t}: no answer — +${fmtN(T.add)} ${r.game === "geo" ? "km" : "yrs"} penalty`;
+      if (T.d == null) return `Team ${t}: no answer — +${fmtN(T.add)} ${r.game === "geo" ? "km" : "yrs"} (worst possible answer)`;
       const avg = T.n > 1 ? ` avg of ${T.n}` : "";
       if (r.game === "geo") return `Team ${t}${cap}${avg}: +${fmtN(T.add)} km`;
       return `Team ${t}${cap}${avg}: ${T.val != null ? T.val + ", " : ""}${distText("timeline", T.add)}`;
@@ -1377,7 +1385,7 @@
       $("timerRange").disabled = !settings.timerOn;
       $("timerOut").textContent = settings.timerOn ? `${settings.timeLimit} s` : "off";
       $("timerHint").textContent = settings.timerOn
-        ? `Each answer (and each bet) must be locked in within ${settings.timeLimit} seconds. When time runs out, the round is revealed and missing answers count as no answer.`
+        ? `Each answer (and each bet) must be locked in within ${settings.timeLimit} seconds. When time runs out, the round is revealed. A team without any answer gets the worst possible result for that question.`
         : "No time limit: you reveal each round yourself (or automatically once everyone has answered).";
     }
 
